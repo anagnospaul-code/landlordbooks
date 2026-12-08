@@ -1,0 +1,1927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LandlordBooks — Atlas Management Realty Corp</title>
+<style>
+  :root {
+    --bg: #f0f2f5; --surface: #ffffff; --surface2: #f8f9fa; --border: #e2e8f0;
+    --accent: #1a56db; --accent-light: #ebf0fd; --danger: #e02424; --success: #057a55;
+    --text: #111827; --text-muted: #6b7280; --text-light: #9ca3af;
+    --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+    --shadow-md: 0 4px 6px rgba(0,0,0,.07), 0 2px 4px rgba(0,0,0,.06);
+    --radius: 8px; --radius-sm: 5px;
+    --sidebar: 220px; --header-h: 56px;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#0f1117;--surface:#1e2130;--surface2:#252840;--border:#2d3250;--text:#e8ecf4;--text-muted:#8b92ab;--text-light:#5a6080;--accent-light:#1e2f6a;--shadow:0 1px 3px rgba(0,0,0,.3);}
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;display:flex;height:100vh;overflow:hidden}
+  #sidebar{width:var(--sidebar);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+  .logo{padding:16px 20px;font-size:17px;font-weight:700;color:var(--accent);border-bottom:1px solid var(--border);letter-spacing:-.3px}
+  .logo span{font-weight:400;color:var(--text-muted)}
+  .logo-sub{font-size:10px;font-weight:500;color:var(--text-light);margin-top:2px}
+  nav{padding:10px 8px;flex:1}
+  .nav-group{margin-bottom:4px}
+  .nav-label{font-size:11px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:.6px;padding:8px 12px 4px}
+  .nav-item{display:flex;align-items:center;gap:9px;padding:8px 12px;border-radius:var(--radius-sm);cursor:pointer;color:var(--text-muted);font-size:13.5px;font-weight:500;transition:background .15s,color .15s;user-select:none}
+  .nav-item:hover{background:var(--surface2);color:var(--text)}
+  .nav-item.active{background:var(--accent-light);color:var(--accent)}
+  .nav-item svg{flex-shrink:0;opacity:.8}
+  #main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+  #header{height:var(--header-h);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:12px;flex-shrink:0}
+  #header h1{font-size:16px;font-weight:600;flex:1}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;cursor:pointer;border:none;transition:opacity .15s;white-space:nowrap}
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{opacity:.88}
+  .btn-secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+  .btn-secondary:hover{background:var(--border)}
+  .btn-danger{background:#fef2f2;color:var(--danger);border:1px solid #fecaca}
+  .btn-sm{padding:5px 10px;font-size:12px}
+  #content{flex:1;overflow-y:auto;padding:24px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-header{padding:16px 20px;border-bottom:1px solid var(--border);font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .card-body{padding:20px}
+  .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+  .kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;box-shadow:var(--shadow)}
+  .kpi-label{font-size:12px;color:var(--text-muted);font-weight:500;margin-bottom:6px;text-transform:uppercase;letter-spacing:.4px}
+  .kpi-value{font-size:22px;font-weight:700;letter-spacing:-.5px}
+  .kpi-value.green{color:var(--success)}
+  .kpi-value.red{color:var(--danger)}
+  .kpi-sub{font-size:11px;color:var(--text-muted);margin-top:4px}
+  .tbl-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;padding:9px 14px;font-size:11.5px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;background:var(--surface2);border-bottom:1px solid var(--border)}
+  td{padding:10px 14px;border-bottom:1px solid var(--border)}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:var(--surface2)}
+  .amount{font-variant-numeric:tabular-nums;font-weight:500}
+  .credit{color:var(--success)}
+  .debit{color:var(--danger)}
+  .badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+  .badge-green{background:#d1fae5;color:#065f46}
+  .badge-blue{background:#dbeafe;color:#1e40af}
+  .badge-gray{background:var(--surface2);color:var(--text-muted);border:1px solid var(--border)}
+  .badge-yellow{background:#fef3c7;color:#92400e}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .form-grid.three{grid-template-columns:1fr 1fr 1fr}
+  .form-grid.full{grid-template-columns:1fr}
+  .form-group{display:flex;flex-direction:column;gap:5px}
+  .form-group.span2{grid-column:span 2}
+  label{font-size:12.5px;font-weight:500;color:var(--text-muted)}
+  input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13.5px;background:var(--surface);color:var(--text);outline:none;font-family:inherit}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-light)}
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+  .modal{background:var(--surface);border-radius:var(--radius);width:100%;max-width:560px;box-shadow:var(--shadow-md)}
+  .modal-header{padding:18px 22px;border-bottom:1px solid var(--border);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:space-between}
+  .modal-body{padding:22px}
+  .modal-footer{padding:14px 22px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px}
+  .close-btn{background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:20px;line-height:1;padding:2px}
+  .tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:20px}
+  .tab{padding:9px 16px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--text-muted);border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s}
+  .tab:hover{color:var(--text)}
+  .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+  .page{display:none}
+  .page.active{display:block}
+  .empty-state{text-align:center;padding:48px 20px;color:var(--text-muted)}
+  .section-title{font-size:15px;font-weight:600;margin-bottom:16px}
+  .flex{display:flex;align-items:center}
+  .gap-8{gap:8px}
+  .ml-auto{margin-left:auto}
+  .mb-16{margin-bottom:16px}
+  .mb-24{margin-bottom:24px}
+  .text-muted{color:var(--text-muted)}
+  .text-sm{font-size:12px}
+  .search-box{padding:7px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none;width:220px}
+  .search-box:focus{border-color:var(--accent)}
+  .reconcile-row{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px}
+  .reconcile-panel{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+  .rec-line{display:flex;justify-content:space-between;padding:4px 0;font-size:13.5px}
+  .rec-line.total{font-weight:700;border-top:1px solid var(--border);margin-top:8px;padding-top:10px}
+  .rec-status{text-align:center;padding:14px;border-radius:var(--radius);font-weight:600;font-size:14px;margin-top:16px}
+  .rec-status.ok{background:#d1fae5;color:#065f46}
+  .rec-status.off{background:#fef3c7;color:#92400e}
+  #toast{position:fixed;bottom:24px;right:24px;background:#1a1a2e;color:#fff;padding:12px 18px;border-radius:var(--radius);font-size:13.5px;font-weight:500;box-shadow:var(--shadow-md);z-index:200;opacity:0;transition:opacity .2s;pointer-events:none}
+  #toast.show{opacity:1}
+  .import-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:32px;text-align:center;cursor:pointer;transition:border-color .15s}
+  .import-zone:hover,.import-zone.drag{border-color:var(--accent);background:var(--accent-light)}
+  .pill-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .pill{padding:5px 12px;border-radius:20px;font-size:12.5px;font-weight:500;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--text-muted);transition:all .15s}
+  .pill.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .report-section{margin-bottom:28px}
+  .report-section h3{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+  .report-line{display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;border-bottom:1px solid var(--border);gap:12px}
+  .report-line:last-child{border-bottom:none}
+  .report-line.indent{padding-left:20px;color:var(--text-muted)}
+  .report-line.subtotal{font-weight:600;background:var(--surface2);margin:0 -4px;padding:6px 4px}
+  .report-line.total{font-weight:700;font-size:14.5px;background:var(--accent-light);margin:0 -4px;padding:8px 4px;color:var(--accent)}
+  .export-row{display:flex;gap:10px;margin-bottom:20px}
+  /* Trial Balance specific */
+  .tb-table th:last-child,.tb-table th:nth-last-child(2){text-align:right}
+  .tb-table td:last-child,.tb-table td:nth-last-child(2){text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+  .tb-total-row td{font-weight:700;border-top:2px solid var(--border);background:var(--surface2)}
+</style>
+</head>
+<body>
+
+<nav id="sidebar">
+  <div class="logo">Landlord<span>Books</span>
+    <div class="logo-sub">Atlas Management Realty Corp</div>
+  </div>
+  <nav>
+    <div class="nav-group">
+      <div class="nav-label">Overview</div>
+      <div class="nav-item active" data-page="dashboard">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">Bookkeeping</div>
+      <div class="nav-item" data-page="ledger">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        General Ledger
+      </div>
+      <div class="nav-item" data-page="accounts">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+        Chart of Accounts
+      </div>
+      <div class="nav-item" data-page="reconcile">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+        Reconciliation
+      </div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">Reports</div>
+      <div class="nav-item" data-page="trialbalance">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        Trial Balance
+      </div>
+      <div class="nav-item" data-page="pl">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        P&amp;L Statement
+      </div>
+      <div class="nav-item" data-page="balance">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        Balance Sheet
+      </div>
+    </div>
+    <div class="nav-group">
+      <div class="nav-label">Import / Export</div>
+      <div class="nav-item" data-page="import">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Import CSV
+      </div>
+      <div class="nav-item" data-page="export">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export / Accountant
+      </div>
+    </div>
+  </nav>
+</nav>
+
+<div id="main">
+  <div id="header">
+    <h1 id="page-title">Dashboard</h1>
+    <div id="header-actions">
+      <button id="update-btn" onclick="checkForUpdate()" class="btn btn-secondary btn-sm" style="font-size:12px;padding:5px 12px">⬆ Check for Update</button>
+      <span id="update-status" style="font-size:12px;margin-left:8px;color:var(--text-muted)"></span>
+    </div>
+  </div>
+  <div id="content">
+
+    <!-- DASHBOARD -->
+    <div class="page active" id="page-dashboard">
+      <div class="kpi-row" id="kpi-row"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+        <div class="card">
+          <div class="card-header">Recent Transactions</div>
+          <div class="tbl-wrap">
+            <table id="dash-recent">
+              <thead><tr><th>Date</th><th>Description</th><th>Account</th><th>Amount</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">Income by Category (YTD)</div>
+          <div class="card-body" id="dash-byunit"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GENERAL LEDGER -->
+    <div class="page" id="page-ledger">
+      <div class="flex gap-8 mb-16">
+        <input class="search-box" id="ledger-search" placeholder="Search transactions…" oninput="renderLedger()">
+        <select id="ledger-acct-filter" onchange="renderLedger()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none">
+          <option value="">All Accounts</option>
+        </select>
+        <select id="ledger-prop-filter" onchange="renderLedger()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none">
+          <option value="">All Properties</option>
+        </select>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          General Ledger
+          <div style="font-size:12px;color:var(--text-muted);font-weight:400" id="ledger-summary"></div>
+        </div>
+        <div class="tbl-wrap">
+          <table id="ledger-table">
+            <thead><tr><th>Date</th><th>Ref #</th><th>Description</th><th>Property</th><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHART OF ACCOUNTS -->
+    <div class="page" id="page-accounts">
+      <div class="tabs">
+        <div class="tab active" data-acct-tab="income">Income</div>
+        <div class="tab" data-acct-tab="expense">Expense</div>
+        <div class="tab" data-acct-tab="asset">Asset</div>
+        <div class="tab" data-acct-tab="liability">Liability</div>
+        <div class="tab" data-acct-tab="equity">Equity</div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          Chart of Accounts — Atlas Management Realty Corp
+          <button class="btn btn-primary btn-sm" onclick="openAddAccount()">+ Add Account</button>
+        </div>
+        <div class="tbl-wrap">
+          <table id="accounts-table">
+            <thead><tr><th>Account #</th><th>Account Name</th><th>Type</th><th>Description</th><th>Balance</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RECONCILIATION -->
+    <div class="page" id="page-reconcile">
+
+      <!-- STEP 1: Mark old history as reconciled -->
+      <div class="card mb-24">
+        <div class="card-header">Step 1 — Mark History as Reconciled (One-Time Setup)</div>
+        <div class="card-body">
+          <p class="text-muted" style="margin-bottom:16px">Everything in QuickBooks was already reconciled. Click below to mark all transactions up to your last reconciled statement date as <strong>Reconciled</strong> in one click.</p>
+          <div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap">
+            <div class="form-group" style="margin:0">
+              <label>Last Reconciled Date</label>
+              <input type="date" id="rec-cutoff-date" value="2024-12-31" style="width:180px">
+            </div>
+            <button class="btn btn-primary" onclick="markHistoryReconciled()">✓ Mark Up to Date</button>
+            <button class="btn btn-secondary" onclick="markAllReconciled()" title="Marks every transaction in the ledger as reconciled">Mark ALL (ignore date)</button>
+          </div>
+          <div id="rec-history-result" style="display:none;margin-top:16px;padding:12px 16px;border-radius:var(--radius);font-size:13px"></div>
+        </div>
+      </div>
+
+      <!-- STEP 2: Monthly bank statement upload -->
+      <div class="card mb-24">
+        <div class="card-header">Step 2 — Reconcile a Month (Upload Bank Statement)</div>
+        <div class="card-body">
+          <p class="text-muted" style="margin-bottom:16px">Download your bank statement as a CSV from Alma Bank's website, then upload it here. The app will automatically match and clear transactions.</p>
+          <div class="import-zone" onclick="document.getElementById('bank-stmt-file').click()" style="cursor:pointer">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" style="color:var(--text-muted);margin-bottom:8px"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+            <div style="font-weight:600;margin-bottom:4px">Click to upload Bank Statement CSV</div>
+            <div class="text-muted text-sm">Export from Alma Bank online → Download CSV</div>
+          </div>
+          <input type="file" id="bank-stmt-file" accept=".csv" style="display:none" onchange="handleBankStatementCSV(this)">
+          <div id="bank-stmt-result" style="display:none;margin-top:16px"></div>
+        </div>
+      </div>
+
+      <!-- STEP 3: Manual check-off for any month -->
+      <div class="card mb-24">
+        <div class="card-header">Step 3 — Manual Review (Tick Any Remaining Items)</div>
+        <div class="card-body">
+          <div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:16px">
+            <div class="form-group" style="margin:0">
+              <label>Month</label>
+              <select id="rec-month-select" style="width:140px">
+                <option value="01">January</option><option value="02">February</option><option value="03">March</option>
+                <option value="04">April</option><option value="05">May</option><option value="06">June</option>
+                <option value="07">July</option><option value="08">August</option><option value="09">September</option>
+                <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Year</label>
+              <input type="number" id="rec-year-input" style="width:90px" placeholder="2026" min="2000" max="2099">
+            </div>
+            <button class="btn btn-secondary" onclick="loadMonthForReconcile()">Load Month</button>
+          </div>
+          <div id="rec-manual-result" style="display:none">
+            <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px" id="rec-manual-summary"></div>
+            <div class="tbl-wrap">
+              <table id="rec-manual-table" style="font-size:13px">
+                <thead><tr><th style="width:40px">✓</th><th>Date</th><th>Ref#</th><th>Description</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div style="margin-top:12px;display:flex;gap:10px">
+              <button class="btn btn-primary btn-sm" onclick="saveManualCleared()">Save Changes</button>
+              <button class="btn btn-secondary btn-sm" onclick="selectAllUncleared()">Select All Uncleared</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- TRIAL BALANCE -->
+    <div class="page" id="page-trialbalance">
+      <div class="export-row">
+        <select id="tb-year" onchange="renderTrialBalance()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"></select>
+        <select id="tb-month" onchange="renderTrialBalance()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none">
+          <option value="">Full Year</option>
+          <option value="01">January</option><option value="02">February</option><option value="03">March</option>
+          <option value="04">April</option><option value="05">May</option><option value="06">June</option>
+          <option value="07">July</option><option value="08">August</option><option value="09">September</option>
+          <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+        </select>
+        <button class="btn btn-secondary btn-sm" onclick="exportTrialBalance()">⬇ Export CSV</button>
+        <button class="btn btn-primary btn-sm" onclick="exportTrialBalance('print')">🖨 Print</button>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          Trial Balance — Atlas Management Realty Corp
+          <div style="font-size:12px;color:var(--text-muted);font-weight:400" id="tb-period-label"></div>
+        </div>
+        <div class="tbl-wrap">
+          <table id="tb-table" class="tb-table">
+            <thead><tr><th>Acct #</th><th>Account Name</th><th>Type</th><th style="text-align:right">Debit</th><th style="text-align:right">Credit</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- P&L -->
+    <div class="page" id="page-pl">
+      <div class="export-row">
+        <select id="pl-year" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"></select>
+        <button class="btn btn-secondary btn-sm" onclick="exportReport('pl')">⬇ Export CSV</button>
+      </div>
+      <div class="card">
+        <div class="card-header">Profit & Loss Statement — Atlas Management Realty Corp</div>
+        <div class="card-body" id="pl-body"></div>
+      </div>
+    </div>
+
+    <!-- BALANCE SHEET -->
+    <div class="page" id="page-balance">
+      <div class="export-row">
+        <button class="btn btn-secondary btn-sm" onclick="exportReport('balance')">⬇ Export CSV</button>
+      </div>
+      <div class="card">
+        <div class="card-header">Balance Sheet — Atlas Management Realty Corp</div>
+        <div class="card-body" id="balance-body"></div>
+      </div>
+    </div>
+
+    <!-- IMPORT -->
+    <div class="page" id="page-import">
+      <div class="card mb-24" style="border:1px solid var(--border);margin-bottom:16px;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;border-radius:var(--radius)">
+        <span style="font-size:13px;color:var(--text-muted)">Start fresh before importing? Clear all existing transactions first.</span>
+        <button class="btn btn-secondary btn-sm" onclick="if(confirm('Delete ALL transactions and start fresh? This cannot be undone.')){transactions=[];persist();renderAll();toast('All transactions cleared ✓');}">🗑 Clear All Transactions</button>
+      </div>
+      <div class="card mb-24">
+        <div class="card-header">Import Bank Transactions (CSV)</div>
+        <div class="card-body">
+          <p class="text-muted mb-16" style="margin-bottom:16px">Upload a CSV from your bank (Alma Bank or any institution). Columns needed: <strong>Date, Description, Amount</strong> (negative = debit). Optional: <strong>Reference</strong>.</p>
+          <div class="import-zone" id="import-zone" onclick="document.getElementById('csv-file').click()">
+            <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <div style="font-weight:600;margin-bottom:4px">Click to upload CSV</div>
+            <div class="text-muted text-sm">or drag and drop here</div>
+          </div>
+          <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleCSV(this)">
+        </div>
+      </div>
+      <div id="import-preview" style="display:none">
+        <div class="card" style="position:relative">
+          <div class="card-header">
+            <span id="import-preview-heading">Preview — Assign Accounts</span>
+          </div>
+          <div class="tbl-wrap">
+            <table id="import-table">
+              <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Assign Account</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div style="position:sticky;bottom:0;background:var(--surface);border-top:2px solid var(--primary);padding:14px 20px;display:flex;justify-content:flex-end;gap:10px;z-index:10;box-shadow:0 -4px 12px rgba(0,0,0,0.12)">
+            <button class="btn btn-secondary" onclick="clearImport()" style="min-width:110px">✕ Cancel</button>
+            <button class="btn btn-primary" onclick="confirmImport()" style="min-width:160px;font-size:15px;font-weight:700;padding:10px 24px">✓ Import All</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MARK CLEARED SECTION -->
+      <div class="card mb-24" style="margin-top:16px">
+        <div class="card-header">Mark Cleared Checks (QuickBooks export)</div>
+        <div class="card-body">
+          <p class="text-muted" style="margin-bottom:16px">Upload your QuickBooks "cleared checks" CSV (with the <strong>Clr</strong> column). This marks each matching transaction as cleared — without re-importing anything.</p>
+          <div class="import-zone" onclick="document.getElementById('cleared-file').click()" style="cursor:pointer">
+            <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+            <div style="font-weight:600;margin-bottom:4px">Click to upload Cleared Checks CSV</div>
+            <div class="text-muted text-sm">Columns needed: Date, Num (check#), Amount, Clr</div>
+          </div>
+          <input type="file" id="cleared-file" accept=".csv" style="display:none" onchange="handleClearedCSV(this)">
+          <div id="cleared-result" style="display:none;margin-top:16px;padding:14px;border-radius:var(--radius);font-size:13px"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EXPORT -->
+    <div class="page" id="page-export">
+      <div class="card mb-24">
+        <div class="card-header">Export for Accountant</div>
+        <div class="card-body">
+          <p class="text-muted" style="margin-bottom:20px">Your accountant needs these three files each year. Click to download.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+            <div class="card" style="padding:20px;text-align:center;cursor:pointer" onclick="exportAccountant('gl-csv')">
+              <div style="font-size:28px;margin-bottom:8px">📊</div>
+              <div style="font-weight:600;margin-bottom:4px">General Ledger CSV</div>
+              <div class="text-muted text-sm">All transactions for the year — every account, every entry</div>
+              <button class="btn btn-primary btn-sm" style="margin-top:14px">Download</button>
+            </div>
+            <div class="card" style="padding:20px;text-align:center;cursor:pointer" onclick="exportAccountant('tb-csv')">
+              <div style="font-size:28px;margin-bottom:8px">⚖️</div>
+              <div style="font-weight:600;margin-bottom:4px">Trial Balance CSV</div>
+              <div class="text-muted text-sm">Debit/credit totals for every account — accountant's summary</div>
+              <button class="btn btn-primary btn-sm" style="margin-top:14px">Download</button>
+            </div>
+            <div class="card" style="padding:20px;text-align:center;cursor:pointer" onclick="exportAccountant('rec-csv')">
+              <div style="font-size:28px;margin-bottom:8px">🏦</div>
+              <div style="font-weight:600;margin-bottom:4px">December Bank Reconciliation</div>
+              <div class="text-muted text-sm">Year-end reconciliation for all accounts</div>
+              <button class="btn btn-primary btn-sm" style="margin-top:14px">Download</button>
+            </div>
+          </div>
+          <div style="margin-top:24px;padding:14px;background:var(--accent-light);border-radius:var(--radius);font-size:13px;color:var(--accent)">
+            💡 <strong>Tip for your accountant:</strong> Send all three files each January — General Ledger, Trial Balance, and December Bank Reconciliation. These replace what QuickBooks Desktop Pro 2021 exported.
+          </div>
+          <div style="margin-top:16px">
+            <div style="font-weight:600;margin-bottom:12px;font-size:13px">Also available:</div>
+            <div style="display:flex;gap:10px;">
+              <button class="btn btn-secondary" onclick="exportAccountant('iif')">📁 QuickBooks IIF File</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- ADD TRANSACTION MODAL -->
+<div class="modal-bg" id="txn-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      Add Transaction
+      <button class="close-btn" onclick="closeTxnModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid" style="margin-bottom:14px">
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="txn-date">
+        </div>
+        <div class="form-group">
+          <label>Reference #</label>
+          <input type="text" id="txn-ref" placeholder="Check #, invoice #…">
+        </div>
+        <div class="form-group span2">
+          <label>Description *</label>
+          <input type="text" id="txn-desc" placeholder="e.g. Rent received — Unit 4B">
+        </div>
+        <div class="form-group">
+          <label>Account *</label>
+          <select id="txn-account"></select>
+        </div>
+        <div class="form-group">
+          <label>Property / Unit</label>
+          <select id="txn-property">
+            <option value="">— All Properties —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Amount ($) *</label>
+          <input type="number" id="txn-amount" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>Type</label>
+          <select id="txn-type">
+            <option value="credit">Credit (money in / income)</option>
+            <option value="debit">Debit (money out / expense)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeTxnModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTxn()">Save Transaction</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD ACCOUNT MODAL -->
+<div class="modal-bg" id="acct-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      Add Account
+      <button class="close-btn" onclick="document.getElementById('acct-modal').style.display='none'">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Account Number</label>
+          <input type="text" id="acct-num" placeholder="e.g. 4100">
+        </div>
+        <div class="form-group">
+          <label>Account Name *</label>
+          <input type="text" id="acct-name" placeholder="e.g. Rental Income">
+        </div>
+        <div class="form-group">
+          <label>Type *</label>
+          <select id="acct-type">
+            <option value="income">Income</option>
+            <option value="expense">Expense</option>
+            <option value="asset">Asset</option>
+            <option value="liability">Liability</option>
+            <option value="equity">Equity</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <input type="text" id="acct-desc" placeholder="Optional description">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('acct-modal').style.display='none'">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAccount()">Save Account</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD PROPERTY MODAL -->
+<div class="modal-bg" id="prop-modal" style="display:none">
+  <div class="modal">
+    <div class="modal-header">
+      Add Property / Unit
+      <button class="close-btn" onclick="document.getElementById('prop-modal').style.display='none'">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-grid full">
+        <div class="form-group">
+          <label>Property Name *</label>
+          <input type="text" id="prop-name" placeholder="e.g. 6319 Austin St — Unit 4B">
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="document.getElementById('prop-modal').style.display='none'">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProp()">Add Property</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  DATA STORE (localStorage)
+// ═══════════════════════════════════════════════════
+const KEYS = { txns:'lb_txns', accounts:'lb_accounts', properties:'lb_properties' };
+function load(k){ try{ return JSON.parse(localStorage.getItem(k)||'null') }catch(e){return null} }
+function save(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
+
+let transactions = load(KEYS.txns) || seedTxns();
+let accounts     = load(KEYS.accounts) || seedAccounts();
+let properties   = load(KEYS.properties) || ['Atlas Management — All Properties'];
+
+function persist(){ save(KEYS.txns,transactions); save(KEYS.accounts,accounts); save(KEYS.properties,properties); }
+
+// ═══════════════════════════════════════════════════
+//  ATLAS MANAGEMENT REALTY CORP — REAL ACCOUNTS
+//  Imported from QuickBooks Desktop Pro 2021
+// ═══════════════════════════════════════════════════
+function seedAccounts(){
+  return [
+    // ASSETS
+    {id:'a1',  num:'1010', name:'ALMA BANK',                              type:'asset',     desc:'Primary bank account'},
+    {id:'a2',  num:'1020', name:'Accounts Receivable',                    type:'asset',     desc:''},
+    {id:'a3',  num:'1030', name:'Prepaid NYC Corp tax',                   type:'asset',     desc:''},
+    {id:'a4',  num:'1040', name:'Undeposited Funds',                      type:'asset',     desc:''},
+    {id:'a5',  num:'1500', name:'Improvements',                           type:'asset',     desc:''},
+    {id:'a6',  num:'1501', name:'Improvements: Acc Dep Improvements',     type:'asset',     desc:''},
+    {id:'a7',  num:'1510', name:'Furniture & Fixtures',                   type:'asset',     desc:''},
+    {id:'a8',  num:'1511', name:'Furniture & Fixtures: Acc Dep',          type:'asset',     desc:''},
+    {id:'a9',  num:'1600', name:'Loan to shareholder',                    type:'asset',     desc:''},
+    // LIABILITIES
+    {id:'b1',  num:'2010', name:'Accounts Payable',                       type:'liability', desc:''},
+    {id:'b2',  num:'2020', name:'NYS Tax payable',                        type:'liability', desc:''},
+    {id:'b3',  num:'2030', name:'Payroll Liabilities',                    type:'liability', desc:''},
+    {id:'b4',  num:'2040', name:'Security Deposits',                      type:'liability', desc:'Security Deposits held'},
+    // EQUITY
+    {id:'c1',  num:'3010', name:'Capital Stock',                          type:'equity',    desc:''},
+    {id:'c2',  num:'3020', name:'Opening Bal Equity',                     type:'equity',    desc:''},
+    {id:'c3',  num:'3030', name:'Partners Contribution',                  type:'equity',    desc:''},
+    {id:'c4',  num:'3040', name:'Partners withdrawal',                    type:'equity',    desc:''},
+    {id:'c5',  num:'3050', name:'Retained Earnings',                      type:'equity',    desc:''},
+    // INCOME
+    {id:'d1',  num:'4010', name:'Rental',                                 type:'income',    desc:'Rental income'},
+    {id:'d2',  num:'4020', name:'Management incomes',                     type:'income',    desc:''},
+    {id:'d3',  num:'4030', name:'Fee Income',                             type:'income',    desc:''},
+    {id:'d4',  num:'4031', name:'Fee Income: Laundry',                    type:'income',    desc:'Laundry Income'},
+    {id:'d5',  num:'4032', name:'Fee Income: Swimming Pool Fees',         type:'income',    desc:''},
+    {id:'d6',  num:'4033', name:'Fee Income: Vending Commissions',        type:'income',    desc:''},
+    {id:'d7',  num:'4040', name:'PARKING',                                type:'income',    desc:''},
+    {id:'d8',  num:'4090', name:'Interest Income',                        type:'income',    desc:''},
+    {id:'d9',  num:'4091', name:'Other Income',                           type:'income',    desc:''},
+    // EXPENSES
+    {id:'e1',  num:'5010', name:'Advertising',                            type:'expense',   desc:''},
+    {id:'e2',  num:'5020', name:'Amortization Expense',                   type:'expense',   desc:''},
+    {id:'e3',  num:'5030', name:"Apt. Reg. '07",                          type:'expense',   desc:''},
+    {id:'e4',  num:'5040', name:'Automobile Expense',                     type:'expense',   desc:''},
+    {id:'e5',  num:'5050', name:'Bank Service Charges',                   type:'expense',   desc:''},
+    {id:'e6',  num:'5060', name:'banking fees',                           type:'expense',   desc:''},
+    {id:'e7',  num:'5070', name:'Bookkeeping',                            type:'expense',   desc:''},
+    {id:'e8',  num:'5080', name:'Cable',                                  type:'expense',   desc:''},
+    {id:'e9',  num:'5090', name:'Cash Discounts',                         type:'expense',   desc:''},
+    {id:'e10', num:'5100', name:'Christmas Bonus',                        type:'expense',   desc:''},
+    {id:'e11', num:'5110', name:'Cleaning',                               type:'expense',   desc:''},
+    {id:'e12', num:'5120', name:'Contributions',                          type:'expense',   desc:''},
+    {id:'e13', num:'5130', name:'Depreciation Expense',                   type:'expense',   desc:''},
+    {id:'e14', num:'5140', name:'Dues & Subscriptions',                   type:'expense',   desc:''},
+    {id:'e15', num:'5150', name:'Equipment Rental',                       type:'expense',   desc:''},
+    {id:'e16', num:'5160', name:'FEES',                                   type:'expense',   desc:''},
+    {id:'e17', num:'5170', name:'Filing Fees',                            type:'expense',   desc:''},
+    {id:'e18', num:'5180', name:'Food and Catering',                      type:'expense',   desc:''},
+    {id:'e19', num:'5190', name:'Insurance',                              type:'expense',   desc:''},
+    {id:'e20', num:'5191', name:'Insurance: Disability',                  type:'expense',   desc:''},
+    {id:'e21', num:'5192', name:'Insurance: Errors & Omissions',          type:'expense',   desc:''},
+    {id:'e22', num:'5193', name:'Insurance: Liability',                   type:'expense',   desc:''},
+    {id:'e23', num:'5200', name:'Interest Expense',                       type:'expense',   desc:''},
+    {id:'e24', num:'5201', name:'Interest Expense: Finance Charge',       type:'expense',   desc:''},
+    {id:'e25', num:'5202', name:'Interest Expense: Loan Interest',        type:'expense',   desc:''},
+    {id:'e26', num:'5203', name:'Interest Expense: Mortgage',             type:'expense',   desc:''},
+    {id:'e27', num:'5210', name:'Lease Commission',                       type:'expense',   desc:''},
+    {id:'e28', num:'5220', name:'Licenses and Permits',                   type:'expense',   desc:''},
+    {id:'e29', num:'5230', name:'Management Fees',                        type:'expense',   desc:''},
+    {id:'e30', num:'5240', name:'Miscellaneous',                          type:'expense',   desc:''},
+    {id:'e31', num:'5250', name:'Payroll Tax',                            type:'expense',   desc:''},
+    {id:'e32', num:'5260', name:'Pest Control',                           type:'expense',   desc:''},
+    {id:'e33', num:'5270', name:'PHONE',                                  type:'expense',   desc:''},
+    {id:'e34', num:'5280', name:'Postage and Delivery',                   type:'expense',   desc:''},
+    {id:'e35', num:'5290', name:'Printing and Reproduction',              type:'expense',   desc:''},
+    {id:'e36', num:'5300', name:'Professional Fees',                      type:'expense',   desc:''},
+    {id:'e37', num:'5301', name:'Professional Fees: Accounting',          type:'expense',   desc:''},
+    {id:'e38', num:'5302', name:'Professional Fees: Consulting',          type:'expense',   desc:''},
+    {id:'e39', num:'5303', name:'Professional Fees: Legal Fees',          type:'expense',   desc:''},
+    {id:'e40', num:'5310', name:'Rent',                                   type:'expense',   desc:'Office rent'},
+    {id:'e41', num:'5320', name:'Repairs',                                type:'expense',   desc:''},
+    {id:'e42', num:'5321', name:'Repairs: Building Repairs',              type:'expense',   desc:''},
+    {id:'e43', num:'5322', name:'Repairs: Computer Repairs',              type:'expense',   desc:''},
+    {id:'e44', num:'5323', name:'Repairs: Equipment Repairs',             type:'expense',   desc:''},
+    {id:'e45', num:'5330', name:'Supplies',                               type:'expense',   desc:''},
+    {id:'e46', num:'5331', name:'Supplies: Office',                       type:'expense',   desc:''},
+    {id:'e47', num:'5332', name:'Supplies: Marketing',                    type:'expense',   desc:''},
+    {id:'e48', num:'5340', name:'Taxes',                                  type:'expense',   desc:''},
+    {id:'e49', num:'5341', name:'Taxes: Property',                        type:'expense',   desc:''},
+    {id:'e50', num:'5342', name:'Taxes: State',                           type:'expense',   desc:''},
+    {id:'e51', num:'5343', name:'Taxes: Federal',                         type:'expense',   desc:''},
+    {id:'e52', num:'5344', name:'Taxes: Local',                           type:'expense',   desc:''},
+    {id:'e53', num:'5350', name:'Telephone',                              type:'expense',   desc:''},
+    {id:'e54', num:'5360', name:'Travel & Entertainment',                 type:'expense',   desc:''},
+    {id:'e55', num:'5361', name:'Travel & Ent: Meals',                    type:'expense',   desc:''},
+    {id:'e56', num:'5362', name:'Travel & Ent: Travel',                   type:'expense',   desc:''},
+    {id:'e57', num:'5370', name:'Utilities',                              type:'expense',   desc:''},
+    {id:'e58', num:'5371', name:'Utilities: Gas and Electric',            type:'expense',   desc:''},
+    {id:'e59', num:'5372', name:'Utilities: Water',                       type:'expense',   desc:''},
+    {id:'e60', num:'5380', name:'accounting',                             type:'expense',   desc:''},
+    {id:'e61', num:'5390', name:'managment fee',                          type:'expense',   desc:''},
+    {id:'e62', num:'5400', name:'subscriptions',                          type:'expense',   desc:''},
+    {id:'e63', num:'5410', name:'fines',                                  type:'expense',   desc:''},
+    {id:'e64', num:'5420', name:'Yearly R.E. Taxes',                      type:'expense',   desc:''},
+    {id:'e65', num:'5430', name:'Yearly R.E. Access',                     type:'expense',   desc:''},
+    {id:'e66', num:'5440', name:'Other Expenses',                         type:'expense',   desc:''},
+  ];
+}
+
+function seedTxns(){
+  const today = new Date(); const y = today.getFullYear();
+  return [
+    {id:'t1', date:`${y}-01-01`, ref:'OB-001', desc:'Opening balance — ALMA BANK', account:'a1', property:'Atlas Management — All Properties', amount:12500, type:'credit', cleared:true},
+    {id:'t2', date:`${y}-01-05`, ref:'DEP-01', desc:'January rental income', account:'d1', property:'Atlas Management — All Properties', amount:5800, type:'credit', cleared:true},
+    {id:'t3', date:`${y}-01-10`, ref:'CHK-100', desc:'Building repairs', account:'e42', property:'Atlas Management — All Properties', amount:375, type:'debit', cleared:true},
+    {id:'t4', date:`${y}-01-15`, ref:'ACH-01', desc:'Liability insurance premium', account:'e22', property:'Atlas Management — All Properties', amount:850, type:'debit', cleared:true},
+    {id:'t5', date:`${y}-02-03`, ref:'DEP-02', desc:'February rental income', account:'d1', property:'Atlas Management — All Properties', amount:5800, type:'credit', cleared:true},
+    {id:'t6', date:`${y}-02-20`, ref:'CHK-101', desc:'Professional fees — accounting', account:'e37', property:'Atlas Management — All Properties', amount:400, type:'debit', cleared:true},
+    {id:'t7', date:`${y}-03-04`, ref:'DEP-03', desc:'March rental income', account:'d1', property:'Atlas Management — All Properties', amount:5800, type:'credit', cleared:false},
+    {id:'t8', date:`${y}-03-10`, ref:'CHK-102', desc:'Property taxes Q1', account:'e49', property:'Atlas Management — All Properties', amount:1800, type:'debit', cleared:false},
+    {id:'t9', date:`${y}-03-18`, ref:'CHK-103', desc:'Gas & Electric — March', account:'e58', property:'Atlas Management — All Properties', amount:290, type:'debit', cleared:false},
+  ];
+}
+
+// ═══════════════════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════════════════
+let currentPage = 'dashboard';
+let currentAcctTab = 'income';
+
+document.querySelectorAll('.nav-item').forEach(el=>{
+  el.addEventListener('click',()=>{
+    document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+    currentPage = el.dataset.page;
+    document.getElementById('page-title').textContent = el.textContent.trim();
+    document.getElementById('page-'+currentPage).classList.add('active');
+    renderPage(currentPage);
+  });
+});
+
+function renderPage(p){
+  if(p==='dashboard') renderDashboard();
+  if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
+  if(p==='accounts') renderAccounts();
+  if(p==='reconcile') populateReconcileAccount();
+  if(p==='trialbalance') { populateTBYears(); renderTrialBalance(); }
+  if(p==='pl') { populatePLYears(); renderPL(); }
+  if(p==='balance') renderBalance();
+  renderHeaderActions(p);
+}
+
+function renderHeaderActions(p){
+  const el = document.getElementById('header-actions');
+  if(p==='ledger') el.innerHTML=`<button class="btn btn-secondary btn-sm" onclick="openPropModal()">+ Property</button><button class="btn btn-primary" onclick="openTxnModal()">+ Transaction</button>`;
+  else if(p==='dashboard') el.innerHTML=`<button class="btn btn-primary" onclick="openTxnModal()">+ Transaction</button>`;
+  else el.innerHTML='';
+}
+
+// ═══════════════════════════════════════════════════
+//  FORMAT HELPERS
+// ═══════════════════════════════════════════════════
+function fmt(n){ return '$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function acctName(id){ const a=accounts.find(x=>x.id===id); return a?a.name:'Unknown'; }
+function acctById(id){ return accounts.find(x=>x.id===id)||{type:'',name:''} }
+
+// ═══════════════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════════════
+function renderDashboard(){
+  const income = transactions.filter(t=>acctById(t.account).type==='income'&&t.type==='credit').reduce((s,t)=>s+t.amount,0);
+  const expenses = transactions.filter(t=>acctById(t.account).type==='expense'&&t.type==='debit').reduce((s,t)=>s+t.amount,0);
+  const noi = income - expenses;
+  // Bank balance = ALMA BANK (a1) or first asset account with transactions
+  const bankTxns = transactions.filter(t=>t.account==='a1');
+  const bankBalance = bankTxns.reduce((s,t)=>t.type==='credit'?s+t.amount:s-t.amount,0);
+
+  document.getElementById('kpi-row').innerHTML=`
+    <div class="kpi"><div class="kpi-label">Gross Income (YTD)</div><div class="kpi-value green">${fmt(income)}</div><div class="kpi-sub">All rental &amp; fee income</div></div>
+    <div class="kpi"><div class="kpi-label">Total Expenses (YTD)</div><div class="kpi-value red">${fmt(expenses)}</div><div class="kpi-sub">All operating expenses</div></div>
+    <div class="kpi"><div class="kpi-label">Net Operating Income</div><div class="kpi-value ${noi>=0?'green':'red'}">${fmt(noi)}</div><div class="kpi-sub">Income minus expenses</div></div>
+    <div class="kpi"><div class="kpi-label">ALMA BANK Balance</div><div class="kpi-value">${fmt(bankBalance)}</div><div class="kpi-sub">Primary operating account</div></div>
+  `;
+  const recent = [...transactions].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,8);
+  const tbody = document.querySelector('#dash-recent tbody');
+  tbody.innerHTML = recent.map(t=>`
+    <tr>
+      <td>${t.date}</td>
+      <td>${t.desc}</td>
+      <td class="text-muted">${acctName(t.account)}</td>
+      <td class="amount ${t.type==='credit'?'credit':'debit'}">${t.type==='credit'?'+':'-'}${fmt(t.amount)}</td>
+    </tr>`).join('');
+
+  const byAcct = {};
+  transactions.filter(t=>acctById(t.account).type==='income'&&t.type==='credit').forEach(t=>{
+    const n=acctName(t.account); byAcct[n]=(byAcct[n]||0)+t.amount;
+  });
+  const max = Math.max(...Object.values(byAcct),1);
+  document.getElementById('dash-byunit').innerHTML=Object.entries(byAcct).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-size:13px"><span>${n}</span><strong class="credit">${fmt(v)}</strong></div>
+      <div style="height:7px;background:var(--border);border-radius:4px"><div style="height:7px;width:${(v/max*100).toFixed(1)}%;background:var(--success);border-radius:4px"></div></div>
+    </div>`).join('')||'<div class="text-muted text-sm">No income recorded yet.</div>';
+}
+
+// ═══════════════════════════════════════════════════
+//  LEDGER
+// ═══════════════════════════════════════════════════
+function populateLedgerFilters(){
+  const af=document.getElementById('ledger-acct-filter');
+  const pf=document.getElementById('ledger-prop-filter');
+  const cur=af.value;
+  af.innerHTML='<option value="">All Accounts</option>'+accounts.map(a=>`<option value="${a.id}">${a.num} ${a.name}</option>`).join('');
+  af.value=cur;
+  pf.innerHTML='<option value="">All Properties</option>'+properties.map(p=>`<option value="${p}">${p}</option>`).join('');
+}
+
+function renderLedger(){
+  const q=(document.getElementById('ledger-search').value||'').toLowerCase();
+  const af=document.getElementById('ledger-acct-filter').value;
+  const pf=document.getElementById('ledger-prop-filter').value;
+  let list=[...transactions].sort((a,b)=>a.date.localeCompare(b.date));
+  if(q) list=list.filter(t=>t.desc.toLowerCase().includes(q)||(t.ref||'').toLowerCase().includes(q)||(t.property||'').toLowerCase().includes(q));
+  if(af) list=list.filter(t=>t.account===af);
+  if(pf) list=list.filter(t=>t.property===pf);
+  let runBal=0;
+  const rows=list.map(t=>{
+    if(t.type==='credit') runBal+=t.amount; else runBal-=t.amount;
+    return `<tr>
+      <td>${t.date}</td>
+      <td class="text-muted">${t.ref||'—'}</td>
+      <td>${t.desc}</td>
+      <td class="text-muted">${t.property||'—'}</td>
+      <td class="text-muted">${acctName(t.account)}</td>
+      <td class="amount debit">${t.type==='debit'?fmt(t.amount):''}</td>
+      <td class="amount credit">${t.type==='credit'?fmt(t.amount):''}</td>
+      <td class="amount">${runBal<0?'-':''} ${fmt(Math.abs(runBal))}</td>
+      <td><button class="btn btn-secondary btn-sm" style="padding:3px 8px" onclick="deleteTxn('${t.id}')">✕</button></td>
+    </tr>`;
+  });
+  document.querySelector('#ledger-table tbody').innerHTML=rows.join('')||'<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px">No transactions found.</td></tr>';
+  const totalIn=list.filter(t=>t.type==='credit').reduce((s,t)=>s+t.amount,0);
+  const totalOut=list.filter(t=>t.type==='debit').reduce((s,t)=>s+t.amount,0);
+  document.getElementById('ledger-summary').textContent=`${list.length} transactions · Credits: ${fmt(totalIn)} · Debits: ${fmt(totalOut)}`;
+}
+
+function deleteTxn(id){
+  transactions=transactions.filter(t=>t.id!==id);
+  persist(); renderLedger(); renderHeaderActions('ledger');
+  toast('Transaction deleted');
+}
+
+// ═══════════════════════════════════════════════════
+//  CHART OF ACCOUNTS
+// ═══════════════════════════════════════════════════
+document.querySelectorAll('[data-acct-tab]').forEach(tab=>{
+  tab.addEventListener('click',()=>{
+    document.querySelectorAll('[data-acct-tab]').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    currentAcctTab=tab.dataset.acctTab;
+    renderAccounts();
+  });
+});
+
+function renderAccounts(){
+  const list=accounts.filter(a=>a.type===currentAcctTab);
+  const tbody=document.querySelector('#accounts-table tbody');
+  tbody.innerHTML=list.map(a=>{
+    const bal=transactions.filter(t=>t.account===a.id).reduce((s,t)=>t.type==='credit'?s+t.amount:s-t.amount,0);
+    return `<tr>
+      <td class="text-muted">${a.num}</td>
+      <td><strong>${a.name}</strong></td>
+      <td><span class="badge badge-gray">${a.type}</span></td>
+      <td class="text-muted">${a.desc}</td>
+      <td class="amount">${fmt(Math.abs(bal))}</td>
+      <td><button class="btn btn-danger btn-sm" style="padding:3px 8px" onclick="deleteAcct('${a.id}')">✕</button></td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="6" class="text-muted" style="text-align:center;padding:24px">No accounts in this category.</td></tr>';
+}
+
+function deleteAcct(id){
+  if(transactions.some(t=>t.account===id)){ alert('Cannot delete: account has transactions.'); return; }
+  accounts=accounts.filter(a=>a.id!==id); persist(); renderAccounts(); toast('Account deleted');
+}
+
+function openAddAccount(){ document.getElementById('acct-modal').style.display='flex'; }
+function saveAccount(){
+  const name=document.getElementById('acct-name').value.trim();
+  if(!name){ alert('Account name required'); return; }
+  accounts.push({ id:'a'+Date.now(), num:document.getElementById('acct-num').value.trim()||'—', name, type:document.getElementById('acct-type').value, desc:document.getElementById('acct-desc').value.trim() });
+  persist(); document.getElementById('acct-modal').style.display='none';
+  ['acct-num','acct-name','acct-desc'].forEach(id=>document.getElementById(id).value='');
+  renderAccounts(); toast('Account added');
+}
+
+// ═══════════════════════════════════════════════════
+//  TRANSACTION MODAL
+// ═══════════════════════════════════════════════════
+function openTxnModal(){
+  const sel=document.getElementById('txn-account');
+  sel.innerHTML=accounts.map(a=>`<option value="${a.id}">${a.num} ${a.name}</option>`).join('');
+  const psel=document.getElementById('txn-property');
+  psel.innerHTML='<option value="">— All Properties —</option>'+properties.map(p=>`<option value="${p}">${p}</option>`).join('');
+  const today=new Date().toISOString().slice(0,10);
+  document.getElementById('txn-date').value=today;
+  document.getElementById('txn-modal').style.display='flex';
+}
+function closeTxnModal(){ document.getElementById('txn-modal').style.display='none'; }
+function saveTxn(){
+  const date=document.getElementById('txn-date').value;
+  const desc=document.getElementById('txn-desc').value.trim();
+  const amount=parseFloat(document.getElementById('txn-amount').value);
+  const account=document.getElementById('txn-account').value;
+  if(!date||!desc||!amount||!account){ alert('Date, description, account and amount are required.'); return; }
+  transactions.push({ id:'t'+Date.now(), date, ref:document.getElementById('txn-ref').value.trim()||'—', desc, account, property:document.getElementById('txn-property').value||'', amount:Math.abs(amount), type:document.getElementById('txn-type').value, cleared:false });
+  persist(); closeTxnModal();
+  ['txn-ref','txn-desc','txn-amount'].forEach(id=>document.getElementById(id).value='');
+  if(currentPage==='ledger') renderLedger();
+  if(currentPage==='dashboard') renderDashboard();
+  toast('Transaction saved ✓');
+}
+
+// ═══════════════════════════════════════════════════
+//  PROPERTY MODAL
+// ═══════════════════════════════════════════════════
+function openPropModal(){ document.getElementById('prop-modal').style.display='flex'; }
+function saveProp(){
+  const name=document.getElementById('prop-name').value.trim();
+  if(!name){ alert('Property name required'); return; }
+  if(!properties.includes(name)) properties.push(name);
+  persist(); document.getElementById('prop-modal').style.display='none';
+  document.getElementById('prop-name').value='';
+  populateLedgerFilters(); toast('Property added');
+}
+
+// ═══════════════════════════════════════════════════
+//  RECONCILIATION
+// ═══════════════════════════════════════════════════
+function populateReconcileAccount(){
+  const sel=document.getElementById('rec-account');
+  const bankAccts=accounts.filter(a=>a.type==='asset'&&(a.name.toLowerCase().includes('bank')||a.name.toLowerCase().includes('check')||a.name.toLowerCase().includes('cash')||a.name.toLowerCase().includes('alma')));
+  sel.innerHTML='<option value="">Select bank account…</option>'+bankAccts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  // Default to December for year-end reconciliation
+  const yr = new Date().getFullYear();
+  document.getElementById('rec-end-date').value = `${yr}-12-31`;
+}
+
+function runReconcile(){
+  const acctId=document.getElementById('rec-account').value;
+  const endDate=document.getElementById('rec-end-date').value;
+  const stmtBal=parseFloat(document.getElementById('rec-stmt-balance').value)||0;
+  if(!acctId||!endDate){ alert('Select an account and statement date.'); return; }
+
+  const txns=transactions.filter(t=>t.account===acctId&&t.date<=endDate);
+  const bookEnd=txns.reduce((s,t)=>t.type==='credit'?s+t.amount:s-t.amount,0);
+  const credits=txns.filter(t=>t.type==='credit').reduce((s,t)=>s+t.amount,0);
+  const debits=txns.filter(t=>t.type==='debit').reduce((s,t)=>s+t.amount,0);
+  const outDep=txns.filter(t=>t.type==='credit'&&!t.cleared).reduce((s,t)=>s+t.amount,0);
+  const outChk=txns.filter(t=>t.type==='debit'&&!t.cleared).reduce((s,t)=>s+t.amount,0);
+  const adjBank=stmtBal+outDep-outChk;
+  const diff=Math.abs(bookEnd-adjBank);
+  const balanced=diff<0.01;
+
+  document.getElementById('rec-open').textContent='$0.00';
+  document.getElementById('rec-credits').textContent=fmt(credits);
+  document.getElementById('rec-debits').textContent='-'+fmt(debits);
+  document.getElementById('rec-book-end').textContent=fmt(bookEnd);
+  document.getElementById('rec-stmt-end').textContent=fmt(stmtBal);
+  document.getElementById('rec-out-dep').textContent='+'+fmt(outDep);
+  document.getElementById('rec-out-chk').textContent='-'+fmt(outChk);
+  document.getElementById('rec-adj-bank').textContent=fmt(adjBank);
+  const statusBox=document.getElementById('rec-status-box');
+  statusBox.className='rec-status '+(balanced?'ok':'off');
+  statusBox.textContent=balanced?'✓ Books are reconciled — Book Balance matches Adjusted Bank Balance.':`⚠ Difference of ${fmt(diff)} — check for missing or duplicate transactions.`;
+
+  const tbody=document.querySelector('#rec-txn-table tbody');
+  tbody.innerHTML=txns.sort((a,b)=>a.date.localeCompare(b.date)).map(t=>`
+    <tr>
+      <td><input type="checkbox" ${t.cleared?'checked':''} onchange="toggleClear('${t.id}',this.checked)"></td>
+      <td>${t.date}</td>
+      <td>${t.desc}</td>
+      <td class="amount debit">${t.type==='debit'?fmt(t.amount):''}</td>
+      <td class="amount credit">${t.type==='credit'?fmt(t.amount):''}</td>
+      <td><span class="badge ${t.cleared?'badge-green':'badge-yellow'}">${t.cleared?'Cleared':'Pending'}</span></td>
+    </tr>`).join('');
+  document.getElementById('rec-results').style.display='block';
+}
+
+function toggleClear(id,val){
+  const t=transactions.find(x=>x.id===id);
+  if(t) t.cleared=val;
+  persist();
+}
+
+// ═══════════════════════════════════════════════════
+//  TRIAL BALANCE
+// ═══════════════════════════════════════════════════
+function populateTBYears(){
+  const years=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
+  if(!years.length) years.push(String(new Date().getFullYear()));
+  const sel=document.getElementById('tb-year');
+  const cur=sel.value;
+  sel.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join('');
+  if(cur&&years.includes(cur)) sel.value=cur;
+}
+
+function getTrialBalanceData(){
+  const yr=document.getElementById('tb-year').value;
+  const mo=document.getElementById('tb-month').value;
+  let prefix=yr;
+  if(mo) prefix=`${yr}-${mo}`;
+
+  const rows=[];
+  let totalDr=0, totalCr=0;
+
+  // Sort accounts by number
+  const sorted=[...accounts].sort((a,b)=>a.num.localeCompare(b.num));
+
+  sorted.forEach(acct=>{
+    let dr=0,cr=0;
+    transactions.filter(t=>{
+      if(mo) return t.account===acct.id && t.date.startsWith(prefix);
+      return t.account===acct.id && t.date.startsWith(yr);
+    }).forEach(t=>{
+      if(t.type==='debit') dr+=t.amount;
+      else cr+=t.amount;
+    });
+    if(dr>0||cr>0) rows.push({num:acct.num,name:acct.name,type:acct.type,dr,cr});
+    totalDr+=dr; totalCr+=cr;
+  });
+  return {rows,totalDr,totalCr};
+}
+
+function renderTrialBalance(){
+  const yr=document.getElementById('tb-year').value;
+  const mo=document.getElementById('tb-month').value;
+  const monthNames=['','January','February','March','April','May','June','July','August','September','October','November','December'];
+  const periodLabel=mo?`${monthNames[parseInt(mo)]} ${yr}`:yr;
+  document.getElementById('tb-period-label').textContent=periodLabel;
+
+  const {rows,totalDr,totalCr}=getTrialBalanceData();
+  const diff=Math.abs(totalDr-totalCr);
+  const balanced=diff<0.01;
+
+  const tbody=document.querySelector('#tb-table tbody');
+  tbody.innerHTML=rows.map(r=>`
+    <tr>
+      <td class="text-muted">${r.num}</td>
+      <td>${r.name}</td>
+      <td><span class="badge badge-gray">${r.type}</span></td>
+      <td class="amount debit">${r.dr>0?fmt(r.dr):''}</td>
+      <td class="amount credit">${r.cr>0?fmt(r.cr):''}</td>
+    </tr>`).join('')||'<tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px">No transactions for this period.</td></tr>';
+
+  // Totals row
+  tbody.innerHTML+=`
+    <tr class="tb-total-row">
+      <td colspan="3" style="font-weight:700">TOTALS</td>
+      <td class="amount" style="text-align:right;font-weight:700">${fmt(totalDr)}</td>
+      <td class="amount" style="text-align:right;font-weight:700">${fmt(totalCr)}</td>
+    </tr>
+    <tr>
+      <td colspan="3" style="font-size:12px;color:${balanced?'var(--success)':'var(--danger)'}">
+        ${balanced?'✓ Trial Balance is in balance.':'⚠ Out of balance by '+fmt(diff)+' — check for missing entries.'}
+      </td>
+      <td colspan="2"></td>
+    </tr>`;
+}
+
+function exportTrialBalance(mode){
+  const yr=document.getElementById('tb-year').value;
+  const mo=document.getElementById('tb-month').value;
+  const monthNames=['','January','February','March','April','May','June','July','August','September','October','November','December'];
+  const periodLabel=mo?`${monthNames[parseInt(mo)]} ${yr}`:yr;
+  const {rows,totalDr,totalCr}=getTrialBalanceData();
+
+  if(mode==='print'){
+    const win=window.open('','_blank');
+    win.document.write(`<html><head><title>Trial Balance — Atlas Management Realty Corp</title>
+    <style>body{font-family:Arial,sans-serif;font-size:12px;margin:20px}
+    h2{font-size:16px;margin-bottom:4px}h3{font-size:13px;color:#666;margin-bottom:16px;font-weight:normal}
+    table{width:100%;border-collapse:collapse}
+    th{text-align:left;padding:6px 10px;background:#f0f0f0;border-bottom:2px solid #ccc;font-size:11px;text-transform:uppercase}
+    th:last-child,th:nth-last-child(2){text-align:right}
+    td{padding:5px 10px;border-bottom:1px solid #eee}
+    td:last-child,td:nth-last-child(2){text-align:right;font-variant-numeric:tabular-nums}
+    .total-row td{font-weight:700;border-top:2px solid #333;border-bottom:none}
+    .status{margin-top:10px;font-size:11px}
+    </style></head><body>
+    <h2>Atlas Management Realty Corp</h2>
+    <h3>Trial Balance — ${periodLabel}</h3>
+    <table><thead><tr><th>Acct #</th><th>Account Name</th><th>Type</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td>${r.num}</td><td>${r.name}</td><td>${r.type}</td><td>${r.dr>0?'$'+r.dr.toFixed(2):''}</td><td>${r.cr>0?'$'+r.cr.toFixed(2):''}</td></tr>`).join('')}
+    <tr class="total-row"><td colspan="3">TOTALS</td><td>$${totalDr.toFixed(2)}</td><td>$${totalCr.toFixed(2)}</td></tr>
+    </tbody></table>
+    <div class="status">${Math.abs(totalDr-totalCr)<0.01?'✓ In balance.':'⚠ Out of balance by $'+Math.abs(totalDr-totalCr).toFixed(2)}</div>
+    </body></html>`);
+    win.document.close(); win.print();
+    return;
+  }
+
+  let csv='Atlas Management Realty Corp\n';
+  csv+=`Trial Balance — ${periodLabel}\n\n`;
+  csv+='Account #,Account Name,Type,Debit,Credit\n';
+  rows.forEach(r=>{ csv+=`"${r.num}","${r.name}","${r.type}","${r.dr>0?r.dr.toFixed(2):''}","${r.cr>0?r.cr.toFixed(2):''}"\n`; });
+  csv+=`"","TOTALS","","${totalDr.toFixed(2)}","${totalCr.toFixed(2)}"\n`;
+  downloadCSV(csv,`TrialBalance_AtlasMgmt_${periodLabel.replace(' ','_')}.csv`);
+}
+
+// ═══════════════════════════════════════════════════
+//  P&L
+// ═══════════════════════════════════════════════════
+function populatePLYears(){
+  const years=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
+  if(!years.length) years.push(String(new Date().getFullYear()));
+  const sel=document.getElementById('pl-year');
+  sel.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join('');
+}
+
+function renderPL(){
+  const yr=document.getElementById('pl-year').value;
+  const inAccts=accounts.filter(a=>a.type==='income');
+  const exAccts=accounts.filter(a=>a.type==='expense');
+  const sumAcct=(acctId,type)=>transactions.filter(t=>t.account===acctId&&t.date.startsWith(yr)&&t.type===type).reduce((s,t)=>s+t.amount,0);
+
+  let totalIncome=0, totalExpense=0;
+  const incRows=inAccts.map(a=>{ const v=sumAcct(a.id,'credit'); totalIncome+=v; return {name:a.name,v}; }).filter(r=>r.v>0);
+  const exRows=exAccts.map(a=>{ const v=sumAcct(a.id,'debit'); totalExpense+=v; return {name:a.name,v}; }).filter(r=>r.v>0);
+  const noi=totalIncome-totalExpense;
+
+  document.getElementById('pl-body').innerHTML=`
+    <div class="report-section">
+      <h3>Income</h3>
+      ${incRows.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount credit">${fmt(r.v)}</span></div>`).join('')}
+      <div class="report-line subtotal"><span>Total Income</span><span class="amount credit">${fmt(totalIncome)}</span></div>
+    </div>
+    <div class="report-section">
+      <h3>Expenses</h3>
+      ${exRows.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount debit">${fmt(r.v)}</span></div>`).join('')}
+      <div class="report-line subtotal"><span>Total Expenses</span><span class="amount debit">${fmt(totalExpense)}</span></div>
+    </div>
+    <div class="report-line total"><span>Net Operating Income (${yr})</span><span class="amount ${noi>=0?'credit':'debit'}">${noi<0?'-':''}${fmt(Math.abs(noi))}</span></div>
+  `;
+}
+
+// ═══════════════════════════════════════════════════
+//  BALANCE SHEET
+// ═══════════════════════════════════════════════════
+function renderBalance(){
+  const sumType=(type,txnType)=>accounts.filter(a=>a.type===type).map(a=>{
+    const v=transactions.filter(t=>t.account===a.id&&t.type===txnType).reduce((s,t)=>s+t.amount,0);
+    return {name:a.name,v};
+  }).filter(r=>r.v>0);
+
+  const assets=sumType('asset','credit'); const totalAssets=assets.reduce((s,r)=>s+r.v,0);
+  const liab=sumType('liability','credit'); const totalLiab=liab.reduce((s,r)=>s+r.v,0);
+  const equity=sumType('equity','credit'); const totalEquity=equity.reduce((s,r)=>s+r.v,0);
+
+  document.getElementById('balance-body').innerHTML=`
+    <div class="report-section">
+      <h3>Assets</h3>
+      ${assets.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount">${fmt(r.v)}</span></div>`).join('')}
+      <div class="report-line subtotal"><span>Total Assets</span><span class="amount">${fmt(totalAssets)}</span></div>
+    </div>
+    <div class="report-section">
+      <h3>Liabilities</h3>
+      ${liab.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount">${fmt(r.v)}</span></div>`).join('')}
+      <div class="report-line subtotal"><span>Total Liabilities</span><span class="amount">${fmt(totalLiab)}</span></div>
+    </div>
+    <div class="report-section">
+      <h3>Equity</h3>
+      ${equity.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount">${fmt(r.v)}</span></div>`).join('')}
+      <div class="report-line subtotal"><span>Total Equity</span><span class="amount">${fmt(totalEquity)}</span></div>
+    </div>
+    <div class="report-line total"><span>Total Liabilities + Equity</span><span class="amount">${fmt(totalLiab+totalEquity)}</span></div>
+  `;
+}
+
+// ═══════════════════════════════════════════════════
+//  CSV IMPORT
+// ═══════════════════════════════════════════════════
+let importRows=[];
+
+// Parse a CSV line respecting quoted fields
+function parseCSVLine(line){
+  const cols=[]; let cur='', inQ=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(c==='"'){ inQ=!inQ; }
+    else if(c===','&&!inQ){ cols.push(cur.trim()); cur=''; }
+    else { cur+=c; }
+  }
+  cols.push(cur.trim());
+  return cols;
+}
+
+function handleCSV(input){
+  const f=input.files[0]; if(!f) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const raw=e.target.result;
+    const lines=raw.split('\n').map(l=>l.trim()).filter(l=>l);
+    if(lines.length<2){ alert('CSV appears empty.'); return; }
+
+    // Detect QuickBooks General Ledger format:
+    // QB GL has "Type","Date","Num","Name","Memo","Split","Debit","Credit","Balance" as column headers
+    // The file starts with company name / report title rows before the header row
+    let isQBGL=false, headerLineIdx=-1;
+    for(let i=0;i<Math.min(lines.length,20);i++){
+      const low=lines[i].toLowerCase();
+      if(low.includes('debit')&&low.includes('credit')&&low.includes('date')){
+        isQBGL=true; headerLineIdx=i; break;
+      }
+    }
+
+    if(isQBGL){
+      // QuickBooks Journal format: Trans#, Type, Date, Num, Name, Memo, Account, Debit, Credit
+      // ACTUAL structure in atlas_office_file.CSV:
+      //   Row 1 (has Trans#): category account (Fee Income, Utilities, etc.) + amount
+      //   Row 2 (no Trans#): bank account (Checking - Citibank, ALMA BANK, etc.)
+      //   Row 3 (no Trans#): totals row (both debit+credit equal, skip)
+      const hdr=parseCSVLine(lines[headerLineIdx]).map(h=>h.toLowerCase().replace(/"/g,'').trim());
+      const transIdx=hdr.findIndex(h=>h==='trans #'||h==='trans#'||h.includes('trans'));
+      const typeIdx=hdr.findIndex(h=>h==='type');
+      const dateIdx=hdr.findIndex(h=>h==='date');
+      const numIdx=hdr.findIndex(h=>h==='num');
+      const nameIdx=hdr.findIndex(h=>h==='name');
+      const memoIdx=hdr.findIndex(h=>h==='memo');
+      const acctIdx=hdr.findIndex(h=>h==='account');
+      const debitIdx=hdr.findIndex(h=>h==='debit');
+      const creditIdx=hdr.findIndex(h=>h==='credit');
+
+      // Manual overrides for QB name → Atlas account id
+      const QB_MAP = {
+        'bookeeping': 'e7', 'bookkeeping': 'e7',
+        'accounting': 'e60', 'quickbooks': 'e60',
+        'telephone': 'e53', 'phone': 'e33', 'phome credit': 'e33',
+        'utilities': 'e57', 'water': 'e59',
+        'payroll tax': 'e31',
+        'fee income': 'd3', 'fees': 'e16',
+        'management fees': 'e29', 'managment fee': 'e61', 'management incomes': 'd2', 'managment incomes': 'd2',
+        'rental': 'd1', 'rent': 'e40', 'rent payment': 'e40',
+        'advertising': 'e1',
+        'supplies': 'e45',
+        'repairs': 'e41',
+        'insurance': 'e19',
+        'professional fees': 'e36', 'consulting': 'e38', 'legal fees': 'e39',
+        'postage': 'e34', 'postage and delivery': 'e34',
+        'cleaning': 'e11',
+        'cable': 'e8',
+        'christmas bonus': 'e10', 'xmas bonus': 'e10',
+        'dues & subscriptions': 'e14', 'subscriptions': 'e62',
+        'equipment rental': 'e15',
+        'filing fees': 'e17',
+        'food and catering': 'e18',
+        'automobile expense': 'e4',
+        'bank service charges': 'e5', 'banking fees': 'e6',
+        'miscellaneous': 'e30',
+        'taxes': 'e40', 'nyc tax': 'e52', 'nys tax': 'e52',
+        'pest control': 'e32',
+        'parking': 'd7',
+        'improvements': 'a5',
+        'furniture & fixures': 'a7', 'furniture & fixtures': 'a7',
+        'capital stock': 'c1',
+        'retained earnings': 'c5',
+        'partners contribution': 'c3', 'partners withdrawal': 'c4',
+        'loan to shareholder': 'a9',
+        'depreciation expense': 'e13', 'acc dep improvements': 'a6',
+        'accounts receivable': 'a2',
+        'prepaid nyc corp tax': 'a3',
+        'fines': 'e63',
+        'yearly r.e. access': 'e65',
+        'acc dep furn & fixt': 'a8',
+        'petty cash': 'a4',
+        'nys tax payable': 'b2', 'nyc tax payable': 'b2',
+        'depositing error': 'e30',
+        'bank transfer error': 'e30',
+        'transfer credit': 'e30',
+        'void': 'e30',
+        'alma bank': 'a1',
+        'checking - citibank': 'a1', 'checking - alma bank': 'a1',
+      };
+
+      function matchAccount(name){
+        if(!name) return null;
+        const nl=name.toLowerCase().trim();
+        // Try direct map first
+        if(QB_MAP[nl]) return accounts.find(a=>a.id===QB_MAP[nl])||null;
+        // Exact name match
+        let m=accounts.find(a=>a.name.toLowerCase()===nl);
+        if(m) return m;
+        // Partial match
+        m=accounts.find(a=>nl.includes(a.name.toLowerCase().split(':')[0].trim().toLowerCase())&&a.name.length>3);
+        if(m) return m;
+        m=accounts.find(a=>a.name.toLowerCase().split(':')[0].trim().split(' ').filter(w=>w.length>3).every(w=>nl.includes(w)));
+        return m||null;
+      }
+
+      let rows=[]; let idx=0;
+      let i=headerLineIdx+1;
+      while(i<lines.length){
+        const cols=parseCSVLine(lines[i]).map(c=>c.replace(/^"|"$/g,'').trim());
+        const transNum=transIdx>=0?(cols[transIdx]||''):'';
+        if(transNum&&transNum.match(/^\d+$/)){
+          const type=typeIdx>=0?(cols[typeIdx]||''):'';
+          const dateStr=dateIdx>=0?(cols[dateIdx]||''):'';
+          const ref=numIdx>=0?(cols[numIdx]||''):'';
+          const name=nameIdx>=0?(cols[nameIdx]||''):'';
+          const memo=memoIdx>=0?(cols[memoIdx]||''):'';
+          // Row 1 Account = bank account (Checking - Citibank, ALMA BANK, etc.)
+          const bankAcct=acctIdx>=0?(cols[acctIdx]||''):'';
+          const debit1=parseFloat((debitIdx>=0?cols[debitIdx]:'').replace(/,/g,''))||0;
+          const credit1=parseFloat((creditIdx>=0?cols[creditIdx]:'').replace(/,/g,''))||0;
+
+          // Collect all continuation rows (no Trans#) until next transaction
+          let category=''; let amount=0; let txnType='debit';
+          let j=i+1;
+          while(j<lines.length){
+            const cj=parseCSVLine(lines[j]).map(c=>c.replace(/^"|"$/g,'').trim());
+            const tj=transIdx>=0?(cj[transIdx]||''):'';
+            if(tj&&tj.match(/^\d+$/)) break; // next transaction starts
+            const acctJ=acctIdx>=0?(cj[acctIdx]||''):'';
+            const dj=parseFloat((debitIdx>=0?cj[debitIdx]:'').replace(/,/g,''))||0;
+            const cjAmt=parseFloat((creditIdx>=0?cj[creditIdx]:'').replace(/,/g,''))||0;
+            // Skip totals row (both debit and credit equal and positive)
+            if(dj>0&&cjAmt>0&&Math.abs(dj-cjAmt)<0.01){ j++; continue; }
+            // This is a category row if it has an account name that isn't the bank
+            const isBank=acctJ.toLowerCase().includes('checking')||acctJ.toLowerCase().includes('alma bank')||acctJ.toLowerCase().includes('citibank')||acctJ===bankAcct;
+            if(acctJ&&!isBank&&!category){
+              category=acctJ;
+              if(dj>0){ amount=dj; txnType='debit'; }
+              else if(cjAmt>0){ amount=cjAmt; txnType='credit'; }
+            }
+            j++;
+          }
+
+          // Fallback: use bank row amount if no category row found
+          if(amount===0){
+            if(credit1>0){ amount=credit1; txnType='credit'; }
+            else if(debit1>0){ amount=debit1; txnType='debit'; }
+          }
+
+          i=j; // advance past all rows of this transaction
+
+          if(amount===0) continue;
+          if(!dateStr.match(/\d{1,2}\/\d{1,2}\/\d{2,4}/)) continue;
+
+          // Normalize date to YYYY-MM-DD
+          const dateParts=dateStr.split('/');
+          let mm=dateParts[0].padStart(2,'0');
+          let dd=dateParts[1].padStart(2,'0');
+          let yy=dateParts[2];
+          if(yy.length===2){ yy=(parseInt(yy,10)>=50?'19':'20')+yy; }
+          const normalDate=`${yy}-${mm}-${dd}`;
+
+          const desc=[name,memo].filter(Boolean).join(' — ')||type||'Transaction';
+          const matchedAcc=matchAccount(category)||matchAccount(bankAcct)||accounts[0];
+          rows.push({ idx:idx++, date:normalDate, desc, amount, type:txnType, ref,
+            account:matchedAcc.id,
+            accountHint:category||bankAcct, property:'' });
+        } else {
+          i++;
+        }
+      }
+      if(!rows.length){ alert('No transactions found. Make sure you exported the Journal report with dates set to All.'); return; }
+      importRows=rows;
+    } else {
+      // Standard bank CSV format
+      const headers=parseCSVLine(lines[0]).map(h=>h.trim().toLowerCase().replace(/"/g,''));
+      const dateIdx=headers.findIndex(h=>h.includes('date'));
+      const descIdx=headers.findIndex(h=>h.includes('desc')||h.includes('memo')||h.includes('narr'));
+      const amtIdx=headers.findIndex(h=>h.includes('amount')||h.includes('amt'));
+      const refIdx=headers.findIndex(h=>h.includes('ref')||h.includes('check')||h.includes('num'));
+      if(dateIdx<0||descIdx<0||amtIdx<0){ alert('Could not find Date, Description, and Amount columns. Check your CSV headers.'); return; }
+      importRows=lines.slice(1).map((line,i)=>{
+        const cols=parseCSVLine(line);
+        const amt=parseFloat((cols[amtIdx]||'').replace(/,/g,''))||0;
+        return { idx:i, date:cols[dateIdx]||'', desc:cols[descIdx]||'', amount:Math.abs(amt),
+          type:amt>=0?'credit':'debit', ref:refIdx>=0?(cols[refIdx]||''):'', account:'a1', property:'' };
+      }).filter(r=>r.date&&r.desc&&r.amount);
+    }
+    renderImportPreview();
+  };
+  reader.readAsText(f);
+}
+
+function renderImportPreview(){
+  if(!importRows.length){ return; }
+  document.getElementById('import-preview').style.display='block';
+  const count=importRows.length;
+  const isQB=importRows[0]&&importRows[0].accountHint!==undefined;
+  // Update heading
+  const hdr=document.getElementById('import-preview-heading');
+  if(hdr) hdr.textContent=`Preview — ${count} transaction${count!==1?'s':''} ${isQB?'(QuickBooks GL — accounts auto-matched)':''}`;
+  const tbody=document.querySelector('#import-table tbody');
+  tbody.innerHTML=importRows.map(r=>`
+    <tr>
+      <td>${r.date}</td>
+      <td>${r.desc}${r.accountHint?`<br><small style="color:var(--text-muted)">QB: ${r.accountHint}</small>`:''}</td>
+      <td class="amount ${r.type==='credit'?'credit':'debit'}">${r.type==='credit'?'+':'-'}${fmt(r.amount)}</td>
+      <td>
+        <select style="width:100%;padding:5px 7px;border:1px solid var(--border);border-radius:4px;font-size:12.5px;background:var(--surface);color:var(--text)" onchange="importRows[${r.idx}].account=this.value">
+          ${accounts.map(a=>`<option value="${a.id}" ${r.account===a.id?'selected':''}>${a.num} ${a.name}</option>`).join('')}
+        </select>
+      </td>
+    </tr>`).join('');
+}
+
+function confirmImport(){
+  const count=importRows.length;
+  if(count===0){ toast('Nothing to import'); return; }
+  importRows.forEach(r=>{
+    transactions.push({ id:'t'+Date.now()+Math.random(), date:r.date, ref:r.ref||'CSV', desc:r.desc, account:r.account, property:r.property||'', amount:r.amount, type:r.type, cleared:false });
+  });
+  try{
+    localStorage.setItem(KEYS.txns, JSON.stringify(transactions));
+    const verify = JSON.parse(localStorage.getItem(KEYS.txns)||'[]');
+    if(verify.length !== transactions.length){
+      toast('⚠ Save may have failed — storage full?');
+    } else {
+      persist();
+      clearImport();
+      toast(`${count} transactions imported ✓`);
+    }
+  } catch(e){
+    toast('⚠ Error saving: '+e.message);
+  }
+  importRows=[];
+}
+
+function clearImport(){
+  importRows=[]; document.getElementById('import-preview').style.display='none';
+  document.getElementById('csv-file').value='';
+}
+
+// ═══════════════════════════════════════════════════
+//  AUTO-UPDATE
+// ═══════════════════════════════════════════════════
+async function checkForUpdate(){
+  const btn=document.getElementById('update-btn');
+  const status=document.getElementById('update-status');
+  if(!window.landlordAPI){ status.textContent='Update not available in this mode.'; return; }
+  btn.disabled=true; btn.textContent='Checking…'; status.textContent='';
+  try {
+    const result=await window.landlordAPI.checkUpdate();
+    if(result.ok){
+      status.style.color='#057a55';
+      status.textContent=result.msg; // "Update installed! Restarting…"
+    } else {
+      btn.disabled=false; btn.textContent='⬆ Check for Update';
+      status.style.color='#e02424';
+      status.textContent='Update failed: '+result.msg;
+    }
+  } catch(e){
+    btn.disabled=false; btn.textContent='⬆ Check for Update';
+    status.style.color='#e02424';
+    status.textContent='Error: '+e.message;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  RECONCILIATION — NEW FEATURES
+// ═══════════════════════════════════════════════════
+
+function markHistoryReconciled(){
+  const cutoff=document.getElementById('rec-cutoff-date').value;
+  if(!cutoff){ alert('Please pick a cutoff date.'); return; }
+
+  function normD(d){
+    if(!d) return '';
+    d=d.trim();
+    if(/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    if(/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(d)){
+      const dp=d.split('/');
+      let mm=dp[0].padStart(2,'0'),dd2=dp[1].padStart(2,'0'),yy=dp[2];
+      if(yy.length===2){yy=(parseInt(yy,10)>=50?'19':'20')+yy;}
+      return `${yy}-${mm}-${dd2}`;
+    }
+    return d;
+  }
+
+  // Show first 3 raw dates for debugging
+  const sample=transactions.slice(0,3).map(t=>t.date+' → '+normD(t.date)).join(' | ');
+  console.log('Date samples:', sample);
+
+  let count=0, skipped=0;
+  transactions.forEach(t=>{
+    const nd=normD(t.date);
+    if(!nd){ skipped++; return; }
+    if(nd<=cutoff){ t.cleared=true; t.reconciled=true; count++; }
+  });
+  persist();
+
+  const el=document.getElementById('rec-history-result');
+  el.style.display='block';
+  if(count===0){
+    el.style.background='#fef2f2'; el.style.color='#e02424'; el.style.border='1px solid #e02424';
+    el.textContent=`Could not match any dates. Sample date values: ${sample}. Try "Mark ALL" below.`;
+  } else {
+    el.style.background='#ecfdf5'; el.style.color='#057a55'; el.style.border='1px solid #057a55';
+    el.textContent=`✓ Marked ${count} transactions on or before ${cutoff} as Reconciled.`;
+  }
+}
+
+function markAllReconciled(){
+  let count=0;
+  transactions.forEach(t=>{ t.cleared=true; t.reconciled=true; count++; });
+  persist();
+  const el=document.getElementById('rec-history-result');
+  el.style.display='block';
+  el.style.background='#ecfdf5'; el.style.color='#057a55'; el.style.border='1px solid #057a55';
+  el.textContent=`✓ Marked ALL ${count} transactions as Reconciled.`;
+}
+
+function handleBankStatementCSV(input){
+  const file=input.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const lines=e.target.result.split(/\r?\n/);
+    // Auto-detect header row — look for Date and Amount columns
+    let hdrIdx=-1, hdr=[];
+    for(let i=0;i<Math.min(lines.length,10);i++){
+      const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim().toLowerCase());
+      if((cols.includes('date')||cols.some(c=>c.includes('date')))&&
+         (cols.includes('amount')||cols.some(c=>c.includes('amount')))){
+        hdrIdx=i; hdr=cols; break;
+      }
+    }
+    if(hdrIdx===-1){
+      showBankStmtResult('error','Could not find Date and Amount columns in this file. Make sure you exported as CSV from Alma Bank.');
+      input.value=''; return;
+    }
+
+    // Find column indices
+    const iDate=hdr.findIndex(c=>c.includes('date'));
+    const iAmt=hdr.findIndex(c=>c.includes('amount')||c==='debit'||c==='credit');
+    const iDesc=hdr.findIndex(c=>c.includes('desc')||c.includes('memo')||c.includes('narr')||c.includes('detail')||c==='name');
+    const iRef=hdr.findIndex(c=>c.includes('check')||c==='num'||c==='ref'||c==='number');
+
+    function normDate(d){
+      if(!d) return '';
+      if(/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+      if(/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(d)){
+        const dp=d.split('/');
+        let mm=dp[0].padStart(2,'0'),dd2=dp[1].padStart(2,'0'),yy=dp[2];
+        if(yy.length===2){yy=(parseInt(yy,10)>=50?'19':'20')+yy;}
+        return `${yy}-${mm}-${dd2}`;
+      }
+      if(/\d{2}-[A-Za-z]{3}-\d{4}/.test(d)){
+        const months={jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12'};
+        const p=d.split('-');
+        return `${p[2]}-${months[p[1].toLowerCase()]||'01'}-${p[0]}`;
+      }
+      return d;
+    }
+
+    // Parse bank statement rows
+    const stmtRows=[];
+    for(let i=hdrIdx+1;i<lines.length;i++){
+      const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim());
+      if(!cols[iDate]||!cols[iDate].match(/\d/)) continue;
+      const nd=normDate(cols[iDate]);
+      const rawAmt=parseFloat((cols[iAmt]||'0').replace(/[,$]/g,'').replace('(','-').replace(')',''))||0;
+      const amt=Math.abs(rawAmt);
+      const desc=(iDesc>=0?cols[iDesc]:'').toLowerCase();
+      const ref=(iRef>=0?cols[iRef]:'').replace(/\D/g,'');
+      stmtRows.push({nd,amt,desc,ref,matched:false});
+    }
+
+    if(stmtRows.length===0){
+      showBankStmtResult('error','No transaction rows found in this file.'); input.value=''; return;
+    }
+
+    // Build txn date+amount lookup
+    function normTxnDate2(d){
+      if(!d) return '';
+      if(/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+      if(/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(d)){
+        const dp=d.split('/');
+        let mm=dp[0].padStart(2,'0'),dd2=dp[1].padStart(2,'0'),yy=dp[2];
+        if(yy.length===2){yy=(parseInt(yy,10)>=50?'19':'20')+yy;}
+        return `${yy}-${mm}-${dd2}`;
+      }
+      return d;
+    }
+
+    let autoCleared=0, alreadyCleared=0, unmatched=[];
+    stmtRows.forEach(s=>{
+      // Try to find a matching ledger transaction
+      const hit=transactions.find(t=>{
+        if(t.cleared) return false; // skip already cleared
+        const td=normTxnDate2(t.date);
+        if(td!==s.nd) return false;
+        if(Math.abs(t.amount-s.amt)<0.02) return true;
+        if(s.ref && t.ref && s.ref===t.ref.replace(/\D/g,'')) return true;
+        return false;
+      });
+      if(hit){ hit.cleared=true; autoCleared++; s.matched=true; }
+      else {
+        // check if already cleared
+        const existing=transactions.find(t=>{
+          const td=normTxnDate2(t.date);
+          return td===s.nd && Math.abs(t.amount-s.amt)<0.02;
+        });
+        if(existing&&existing.cleared) alreadyCleared++;
+        else unmatched.push(s);
+      }
+    });
+
+    persist();
+
+    // Build result HTML
+    let html=`<div style="padding:14px;border-radius:var(--radius);background:#ecfdf5;color:#057a55;border:1px solid #057a55;margin-bottom:12px">
+      ✓ Auto-cleared <strong>${autoCleared}</strong> transactions from this statement. ${alreadyCleared>0?`${alreadyCleared} were already cleared.`:''}
+    </div>`;
+    if(unmatched.length>0){
+      html+=`<div style="padding:14px;border-radius:var(--radius);background:#fffbeb;color:#b45309;border:1px solid #b45309;margin-bottom:12px">
+        <strong>${unmatched.length} statement items didn't match</strong> — these may be fees, interest, or items not yet in your ledger:
+        <ul style="margin:8px 0 0 0;padding-left:16px;font-size:12px">
+          ${unmatched.slice(0,10).map(s=>`<li>${s.nd} — $${s.amt.toFixed(2)} ${s.desc?'('+s.desc+')':''}</li>`).join('')}
+          ${unmatched.length>10?`<li>…and ${unmatched.length-10} more</li>`:''}
+        </ul>
+      </div>`;
+    }
+    document.getElementById('bank-stmt-result').style.display='block';
+    document.getElementById('bank-stmt-result').innerHTML=html;
+    input.value='';
+  };
+  reader.readAsText(file);
+}
+
+function showBankStmtResult(type, msg){
+  const el=document.getElementById('bank-stmt-result');
+  el.style.display='block';
+  const colors={ok:'#057a55',warn:'#b45309',error:'#e02424'};
+  const bgs={ok:'#ecfdf5',warn:'#fffbeb',error:'#fef2f2'};
+  el.innerHTML=`<div style="padding:14px;border-radius:var(--radius);background:${bgs[type]};color:${colors[type]};border:1px solid ${colors[type]}">${msg}</div>`;
+}
+
+function loadMonthForReconcile(){
+  const month=document.getElementById('rec-month-select').value;
+  const year=document.getElementById('rec-year-input').value;
+  if(!year){ alert('Enter a year.'); return; }
+  const prefix=`${year}-${month}`;
+  const monthTxns=transactions.filter(t=>{
+    const d=t.date||'';
+    return d.startsWith(prefix)||(d.includes('/')&&normalizeMonthCheck(d,year,month));
+  });
+  if(monthTxns.length===0){
+    document.getElementById('rec-manual-result').style.display='none';
+    alert(`No transactions found for ${month}/${year}.`); return;
+  }
+  const cleared=monthTxns.filter(t=>t.cleared).length;
+  document.getElementById('rec-manual-summary').textContent=
+    `${monthTxns.length} transactions — ${cleared} cleared, ${monthTxns.length-cleared} outstanding`;
+  const tbody=document.querySelector('#rec-manual-table tbody');
+  tbody.innerHTML='';
+  monthTxns.forEach((t,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td><input type="checkbox" data-idx="${transactions.indexOf(t)}" ${t.cleared?'checked':''}></td>
+      <td>${t.date}</td><td>${t.ref||''}</td><td>${t.desc||''}</td>
+      <td style="text-align:right">${fmt(t.amount)}</td>
+      <td style="color:${t.cleared?'#057a55':'#6b7280'}">${t.cleared?'✓ Cleared':'Pending'}</td>`;
+    tbody.appendChild(tr);
+  });
+  document.getElementById('rec-manual-result').style.display='block';
+}
+
+function normalizeMonthCheck(d,year,month){
+  // Handle M/D/YY format in t.date
+  const m=d.match(/^(\d{1,2})\/\d{1,2}\/(\d{2,4})$/);
+  if(!m) return false;
+  let yy=m[2]; if(yy.length===2){yy=(parseInt(yy,10)>=50?'19':'20')+yy;}
+  return yy===year && m[1].padStart(2,'0')===month;
+}
+
+function saveManualCleared(){
+  const checkboxes=document.querySelectorAll('#rec-manual-table tbody input[type=checkbox]');
+  let changed=0;
+  checkboxes.forEach(cb=>{
+    const idx=parseInt(cb.dataset.idx,10);
+    if(transactions[idx]&&transactions[idx].cleared!==cb.checked){
+      transactions[idx].cleared=cb.checked; changed++;
+    }
+  });
+  if(changed>0) persist();
+  loadMonthForReconcile(); // refresh
+  showToast(`Saved ${changed} change${changed===1?'':'s'}.`);
+}
+
+function selectAllUncleared(){
+  document.querySelectorAll('#rec-manual-table tbody input[type=checkbox]').forEach(cb=>{
+    if(!cb.checked) cb.checked=true;
+  });
+}
+
+// ═══════════════════════════════════════════════════
+//  MARK CLEARED FROM QB CLEARED-CHECKS CSV
+// ═══════════════════════════════════════════════════
+function handleClearedCSV(input){
+  const file=input.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const lines=e.target.result.split(/\r?\n/);
+    // Find header row (contains "Clr" or "clr")
+    let hdrIdx=-1, hdr=[];
+    for(let i=0;i<Math.min(lines.length,10);i++){
+      const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim().toLowerCase());
+      if(cols.includes('clr')||cols.includes('num')){hdrIdx=i;hdr=cols;break;}
+    }
+    if(hdrIdx===-1){
+      showClearedResult('error','Could not find Clr column in this file. Make sure you exported with the Clr column checked in QuickBooks.');
+      return;
+    }
+    const iClr=hdr.indexOf('clr');
+    const iNum=hdr.indexOf('num');
+    const iDate=hdr.indexOf('date');
+    const iAmt=hdr.indexOf('amount');
+    const iName=hdr.indexOf('name');
+
+    // Build lookup of cleared entries
+    const updates=[];
+    for(let i=hdrIdx+1;i<lines.length;i++){
+      const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim());
+      if(!cols[iDate]||!cols[iDate].match(/\d/)) continue;
+      const clrVal=(iClr>=0&&cols[iClr]?cols[iClr].toUpperCase():'');
+      const isCleared=(clrVal==='X');
+      const checkNum=(iNum>=0?cols[iNum]:'').replace(/\D/g,'');
+      const rawDate=cols[iDate]||'';
+      const payee=(iName>=0?cols[iName]:'').toLowerCase().trim();
+      // Normalize date M/D/YY → YYYY-MM-DD
+      let normDate='';
+      if(rawDate.match(/\d{1,2}\/\d{1,2}\/\d{2,4}/)){
+        const dp=rawDate.split('/');
+        let mm=dp[0].padStart(2,'0'), dd=dp[1].padStart(2,'0'), yy=dp[2];
+        if(yy.length===2){yy=(parseInt(yy,10)>=50?'19':'20')+yy;}
+        normDate=`${yy}-${mm}-${dd}`;
+      }
+      const rawAmt=parseFloat((cols[iAmt]||'0').replace(/[,$]/g,''))||0;
+      const amt=Math.abs(rawAmt);
+      updates.push({checkNum, normDate, amt, payee, isCleared});
+    }
+
+    // Build lookups for fast matching
+    const clearedDates=new Set(updates.filter(u=>u.isCleared).map(u=>u.normDate));
+    const clearedByCheckNum=new Map();
+    updates.filter(u=>u.isCleared&&u.checkNum).forEach(u=>clearedByCheckNum.set(u.checkNum,u));
+
+    // Diagnostic: show sample of what we have vs what transactions look like
+    const sampleTxn=transactions.find(t=>t.date>='2015-01-01');
+    const sampleUpdate=updates.find(u=>u.isCleared&&u.normDate>='2015-01-01');
+    console.log('SAMPLE TXN:', JSON.stringify(sampleTxn));
+    console.log('SAMPLE UPDATE:', JSON.stringify(sampleUpdate));
+    console.log('Cleared dates sample:', [...clearedDates].slice(0,5));
+    console.log('Txn dates sample:', transactions.slice(0,5).map(t=>t.date));
+
+    // Helper: normalize a stored transaction date to YYYY-MM-DD regardless of format
+    function normTxnDate(d){
+      if(!d) return '';
+      if(/^\d{4}-\d{2}-\d{2}$/.test(d)) return d; // already YYYY-MM-DD
+      if(/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(d)){
+        const dp=d.split('/');
+        let mm=dp[0].padStart(2,'0'), dd2=dp[1].padStart(2,'0'), yy=dp[2];
+        if(yy.length===2){ yy=(parseInt(yy,10)>=50?'19':'20')+yy; }
+        return `${yy}-${mm}-${dd2}`;
+      }
+      return d;
+    }
+
+    // Match transactions: check number, date+amount, or date+payee
+    let updated=0;
+    transactions.forEach(t=>{
+      if(t.cleared) return;
+      const tRef=(t.ref||'').replace(/\D/g,'');
+      const tDesc=(t.desc||'').toLowerCase();
+      const tAmt=t.amount;
+      const tDateNorm=normTxnDate(t.date); // normalize regardless of stored format
+
+      // 1. Match by check number (most reliable)
+      if(tRef && clearedByCheckNum.has(tRef)){
+        t.cleared=true; updated++; return;
+      }
+
+      // 2. Match by normalized date+amount or date+payee
+      if(!clearedDates.has(tDateNorm)) return;
+      const hit=updates.find(u=>{
+        if(!u.isCleared||u.normDate!==tDateNorm) return false;
+        if(Math.abs(u.amt-tAmt)<0.02) return true;
+        // Match by payee name in description
+        if(u.payee && tDesc && tDesc.includes(u.payee)) return true;
+        return false;
+      });
+      if(hit){ t.cleared=true; updated++; }
+    });
+
+    const totalCleared=updates.filter(u=>u.isCleared).length;
+    if(updated===0){
+      // Show diagnostic info to help debug
+      const txnDates=[...new Set(transactions.slice(0,10).map(t=>normTxnDate(t.date)))].join(', ');
+      const clrDates=[...clearedDates].slice(0,5).join(', ');
+      showClearedResult('warn',`Found ${totalCleared} cleared entries but none matched ${transactions.length} ledger transactions.\n\nLedger dates (normalized): ${txnDates}\nCleared CSV dates: ${clrDates}\n\nIf dates don't overlap, please Clear All and re-import the Journal, then try again.`);
+    } else {
+      persist();
+      showClearedResult('ok',`✓ Marked ${updated} of ${totalCleared} cleared checks as reconciled in your ledger.`);
+    }
+    input.value='';
+  };
+  reader.readAsText(file);
+}
+
+function showClearedResult(type, msg){
+  const el=document.getElementById('cleared-result');
+  el.style.display='block';
+  const colors={ok:'#057a55',warn:'#b45309',error:'#e02424'};
+  const bgs={ok:'#ecfdf5',warn:'#fffbeb',error:'#fef2f2'};
+  el.style.background=bgs[type]||bgs.ok;
+  el.style.color=colors[type]||colors.ok;
+  el.style.border=`1px solid ${colors[type]||colors.ok}`;
+  el.textContent=msg;
+}
+
+// ═══════════════════════════════════════════════════
+//  EXPORT
+// ═══════════════════════════════════════════════════
+function exportReport(type){
+  let csv='', filename='';
+  if(type==='pl'){
+    const yr=document.getElementById('pl-year').value;
+    csv='Atlas Management Realty Corp\nProfit & Loss Statement\n\n';
+    csv+='Account,Type,Amount\n';
+    accounts.filter(a=>a.type==='income'||a.type==='expense').forEach(a=>{
+      const v=transactions.filter(t=>t.account===a.id&&t.date.startsWith(yr)).reduce((s,t)=>t.type==='credit'?s+t.amount:s-t.amount,0);
+      if(v!==0) csv+=`"${a.name}","${a.type}","${v.toFixed(2)}"\n`;
+    }); filename=`PL_AtlasMgmt_${yr}.csv`;
+  } else if(type==='balance'){
+    csv='Atlas Management Realty Corp\nBalance Sheet\n\n';
+    csv+='Account,Type,Balance\n';
+    accounts.forEach(a=>{ const v=transactions.filter(t=>t.account===a.id).reduce((s,t)=>t.type==='credit'?s+t.amount:s-t.amount,0); if(v!==0) csv+=`"${a.name}","${a.type}","${v.toFixed(2)}"\n`; });
+    filename='BalanceSheet_AtlasMgmt.csv';
+  }
+  downloadCSV(csv,filename);
+}
+
+function exportAccountant(type){
+  let csv='', filename='';
+  if(type==='gl-csv'){
+    csv='Atlas Management Realty Corp\nGeneral Ledger\n\n';
+    csv+='Date,Ref,Description,Property,Account,Account Type,Debit,Credit\n';
+    [...transactions].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+      const a=acctById(t.account);
+      csv+=`"${t.date}","${t.ref||''}","${t.desc}","${t.property||''}","${a.name}","${a.type}","${t.type==='debit'?t.amount.toFixed(2):''}","${t.type==='credit'?t.amount.toFixed(2):''}"\n`;
+    }); filename='LandlordBooks_GeneralLedger_AtlasMgmt.csv';
+  } else if(type==='tb-csv'){
+    // Use the full-year trial balance for export
+    const yr = new Date().getFullYear().toString();
+    // temporarily set selectors to full year
+    const tbYrEl = document.getElementById('tb-year');
+    const tbMoEl = document.getElementById('tb-month');
+    const prevYr = tbYrEl.value; const prevMo = tbMoEl.value;
+    tbYrEl.value = yr; tbMoEl.value = '';
+    const {rows,totalDr,totalCr} = getTrialBalanceData();
+    tbYrEl.value = prevYr; tbMoEl.value = prevMo;
+    csv='Atlas Management Realty Corp\nTrial Balance — '+yr+'\n\n';
+    csv+='Account #,Account Name,Type,Debit,Credit\n';
+    rows.forEach(r=>{ csv+=`"${r.num}","${r.name}","${r.type}","${r.dr>0?r.dr.toFixed(2):''}","${r.cr>0?r.cr.toFixed(2):''}"\n`; });
+    csv+=`"","TOTALS","","${totalDr.toFixed(2)}","${totalCr.toFixed(2)}"\n`;
+    filename=`TrialBalance_AtlasMgmt_${yr}.csv`;
+  } else if(type==='rec-csv'){
+    csv='Atlas Management Realty Corp\nBank Reconciliation\n\n';
+    csv+='Date,Ref,Description,Account,Debit,Credit,Cleared\n';
+    [...transactions].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+      csv+=`"${t.date}","${t.ref||''}","${t.desc}","${acctName(t.account)}","${t.type==='debit'?t.amount.toFixed(2):''}","${t.type==='credit'?t.amount.toFixed(2):''}","${t.cleared?'Yes':'No'}"\n`;
+    }); filename='LandlordBooks_Reconciliation_AtlasMgmt.csv';
+  } else if(type==='iif'){
+    csv='!TRNS\tTRNSTYPE\tDATE\tACCNT\tNAME\tAMOUNT\tMEMO\n!SPL\tTRNSTYPE\tDATE\tACCNT\tAMOUNT\tMEMO\n!ENDTRNS\n';
+    [...transactions].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+      const a=acctById(t.account); const amt=(t.type==='credit'?1:-1)*t.amount;
+      csv+=`TRNS\tGENERAL JOURNAL\t${t.date}\t${a.name}\t${t.desc}\t${amt.toFixed(2)}\t${t.ref||''}\n`;
+      csv+=`SPL\tGENERAL JOURNAL\t${t.date}\t${a.name}\t${(-amt).toFixed(2)}\t${t.desc}\n`;
+      csv+=`ENDTRNS\n`;
+    }); filename='LandlordBooks_QuickBooks_AtlasMgmt.IIF';
+  }
+  downloadCSV(csv,filename);
+}
+
+function downloadCSV(content,filename){
+  const blob=new Blob([content],{type:'text/plain'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url); toast(`${filename} ready for download ✓`);
+}
+
+// ═══════════════════════════════════════════════════
+//  DRAG & DROP CSV
+// ═══════════════════════════════════════════════════
+const zone=document.getElementById('import-zone');
+zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag');});
+zone.addEventListener('dragleave',()=>zone.classList.remove('drag'));
+zone.addEventListener('drop',e=>{
+  e.preventDefault(); zone.classList.remove('drag');
+  const f=e.dataTransfer.files[0];
+  if(f){ const inp=document.getElementById('csv-file'); const dt=new DataTransfer(); dt.items.add(f); inp.files=dt.files; handleCSV(inp); }
+});
+
+// ═══════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2600); }
+
+// ═══════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════
+renderDashboard();
+renderHeaderActions('dashboard');
+</script>
+</body>
+</html>
