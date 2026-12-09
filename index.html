@@ -451,8 +451,9 @@
             <div class="card" style="padding:20px;text-align:center;cursor:pointer" onclick="exportAccountant('gl-csv')">
               <div style="font-size:28px;margin-bottom:8px">📊</div>
               <div style="font-weight:600;margin-bottom:4px">General Ledger CSV</div>
-              <div class="text-muted text-sm">All transactions for the year — every account, every entry</div>
+              <div class="text-muted text-sm">Like QuickBooks: grouped by account, with balances and totals</div>
               <button class="btn btn-primary btn-sm" style="margin-top:14px">Download</button>
+              <button class="btn btn-secondary btn-sm" style="margin-top:14px" onclick="event.stopPropagation();exportAccountant('gl-print')">🖨 Print / PDF</button>
             </div>
             <div class="card" style="padding:20px;text-align:center;cursor:pointer" onclick="exportAccountant('tb-csv')">
               <div style="font-size:28px;margin-bottom:8px">⚖️</div>
@@ -474,6 +475,7 @@
             <div style="font-weight:600;margin-bottom:12px;font-size:13px">Also available:</div>
             <div style="display:flex;gap:10px;">
               <button class="btn btn-secondary" onclick="exportAccountant('iif')">📁 QuickBooks IIF File</button>
+              <button class="btn btn-secondary" onclick="exportAccountant('journal-csv')">📄 Journal CSV (entry by entry)</button>
             </div>
           </div>
         </div>
@@ -1985,14 +1987,16 @@ function exportAccountant(type){
   const ey=document.getElementById('exp-year'); const yr=(ey&&ey.value)||latestYear(), all=yr==='all', tag=all?'AllYears':yr;
   const groups=()=>{ const m=new Map(); transactions.filter(t=>all||t.date.startsWith(yr)).forEach(t=>{ const k=t.txn||t.id; if(!m.has(k)) m.set(k,[]); m.get(k).push(t); });
     return [...m.values()].sort((a,b)=>a[0].date.localeCompare(b[0].date)||String(a[0].txn).localeCompare(String(b[0].txn),undefined,{numeric:true})); };
-  if(type==='gl-csv'){
+  if(type==='gl-csv'){ exportGeneralLedger(all?'all':yr,'csv'); return; }
+  if(type==='gl-print'){ exportGeneralLedger(all?'all':yr,'print'); return; }
+  if(type==='journal-csv'){
     // Same layout as the QuickBooks Journal report
     csv='Trans #,Type,Date,Num,Name,Memo,Account,Debit,Credit\n'; let n=0;
     groups().forEach(g=>{ n++; let dr=0,cr=0;
       g.forEach((t,i)=>{ const d=t.type==='debit'?t.amount:0, c=t.type==='credit'?t.amount:0; dr+=d; cr+=c;
         csv+=[i?'':n, i?'':(t.qbType||''), i?'':isoToUS(t.date), i?'':(t.ref||''), (t.name!=null?t.name:(t.desc||'')), t.memo||'', acctName(t.account), d?d.toFixed(2):'', c?c.toFixed(2):''].map(csvq).join(',')+'\n'; });
       csv+=['','','','','','','',dr.toFixed(2),cr.toFixed(2)].map(csvq).join(',')+'\n'; });
-    filename=`GeneralLedger_AtlasMgmt_${tag}.csv`;
+    filename=`Journal_AtlasMgmt_${tag}.csv`;
   } else if(type==='tb-csv'){
     populateTBYears(); const ty=document.getElementById('tb-year'), tm=document.getElementById('tb-month'), py=ty.value, pm=tm.value;
     ty.value=all?latestYear():yr; tm.value=''; exportTrialBalance('csv'); ty.value=py; tm.value=pm; return;
@@ -2344,6 +2348,60 @@ function addImportedAccounts(){
   importNewAccts.forEach(a=>{ if(!accounts.some(x=>x.id===a.id||x.name===a.name)) accounts.push(a); });
   accounts.forEach(a=>{ if(/^(checking - citibank|alma bank)$/i.test(a.name)) a.bank=true; });
   importNewAccts=[];
+}
+
+
+// ── General Ledger laid out like QuickBooks: grouped by account, beginning balance, running balance, totals ──
+function glData(yr){
+  const all=yr==='all', start=all?'0000':`${yr}-01-01`, end=all?'9999':`${yr}-12-31`;
+  const order={asset:1,liability:2,equity:3,income:4,expense:5};
+  const accts=[...accounts].sort((a,b)=>(order[a.type]||9)-(order[b.type]||9)||((isBankAcct(b)?1:0)-(isBankAcct(a)?1:0))||String(a.num).localeCompare(String(b.num)));
+  const byTxn=new Map(); transactions.forEach(t=>{ const k=t.txn||t.id; if(!byTxn.has(k)) byTxn.set(k,[]); byTxn.get(k).push(t); });
+  const out=[];
+  accts.forEach(a=>{
+    const pl=a.type==='income'||a.type==='expense', nat=t=>NORMAL_DR.has(a.type)?signed(t):-signed(t);
+    const mine=transactions.filter(t=>t.account===a.id);
+    const begin=(pl||all)?0:mine.filter(t=>t.date<start).reduce((s,t)=>s+nat(t),0);
+    const lines=mine.filter(t=>t.date>=start&&t.date<=end).sort((x,y)=>x.date.localeCompare(y.date)||String(x.txn).localeCompare(String(y.txn),undefined,{numeric:true}));
+    if(!lines.length&&Math.abs(begin)<0.005) return;
+    let bal=begin;
+    const rows=lines.map(t=>{ bal+=nat(t);
+      const others=(byTxn.get(t.txn||t.id)||[]).filter(x=>x!==t&&x.account!==t.account);
+      const split=others.length===0?'':(new Set(others.map(x=>x.account)).size>1?'-SPLIT-':acctName(others[0].account));
+      return {type:t.qbType||(t.type==='debit'?'Deposit':'Check'),date:t.date,num:t.ref&&t.ref!=='CSV'?t.ref:'',name:t.name!=null?t.name:(t.desc||''),memo:t.memo||'',clr:t.cleared&&isBankAcct(a)?'X':'',split,
+        dr:t.type==='debit'?t.amount:0,cr:t.type==='credit'?t.amount:0,bal}; });
+    out.push({a,begin,rows,dr:rows.reduce((s,r)=>s+r.dr,0),cr:rows.reduce((s,r)=>s+r.cr,0),end:bal});
+  });
+  return out;
+}
+function exportGeneralLedger(yr,mode){
+  const g=glData(yr), label=yr==='all'?'All Dates':`January 1 through December 31, ${yr}`, tag=yr==='all'?'AllYears':yr;
+  const n=v=>v?v.toFixed(2):'';
+  if(mode==='print'){
+    const f=v=>(v<-0.004?'-':'')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    let h=`<html><head><title>General Ledger ${tag}</title><style>@page{size:letter landscape;margin:.5in}body{font:9pt Arial,sans-serif;margin:0}
+h1{text-align:center;font-size:13pt;margin:0}h2{text-align:center;font-size:10pt;font-weight:normal;margin:2px 0 12px}table{width:100%;border-collapse:collapse}
+th{text-align:left;border-bottom:1.5px solid #000;font-size:8.5pt;padding:2px 4px}td{padding:1px 4px;vertical-align:top}.r{text-align:right}
+.acct td{font-weight:bold;padding-top:8px}.tot td{font-weight:bold;border-top:1px solid #000}.tot td.r{border-bottom:2px solid #000}</style></head><body>
+<h1>Atlas Management Realty Corp</h1><h2><b>General Ledger</b><br>${label}</h2>
+<table><tr><th></th><th>Type</th><th>Date</th><th>Num</th><th>Name</th><th>Memo</th><th>Clr</th><th>Split</th><th class=r>Debit</th><th class=r>Credit</th><th class=r>Balance</th></tr>`;
+    g.forEach(x=>{ h+=`<tr class=acct><td colspan=10>${e(x.a.name)}</td><td class=r>${f(x.begin)}</td></tr>`;
+      x.rows.forEach(r=>h+=`<tr><td></td><td>${e(r.type)}</td><td>${isoToUS(r.date)}</td><td>${e(r.num)}</td><td>${e(r.name)}</td><td>${e(r.memo)}</td><td>${r.clr}</td><td>${e(r.split)}</td><td class=r>${r.dr?f(r.dr):''}</td><td class=r>${r.cr?f(r.cr):''}</td><td class=r>${f(r.bal)}</td></tr>`);
+      h+=`<tr class=tot><td colspan=8>Total ${e(x.a.name)}</td><td class=r>${f(x.dr)}</td><td class=r>${f(x.cr)}</td><td class=r>${f(x.end)}</td></tr>`; });
+    const TD=g.reduce((s,x)=>s+x.dr,0), TC=g.reduce((s,x)=>s+x.cr,0);
+    h+=`<tr class=tot><td colspan=8>TOTAL</td><td class=r>${f(TD)}</td><td class=r>${f(TC)}</td><td></td></tr></table></body></html>`;
+    const w=window.open('','_blank'); w.document.write(h); w.document.close(); setTimeout(()=>w.print(),300); return;
+  }
+  let csv=['','Type','Date','Num','Name','Memo','Clr','Split','Debit','Credit','Balance'].map(csvq).join(',')+'\n';
+  g.forEach(x=>{
+    csv+=[x.a.name,'','','','','','','','','',x.begin.toFixed(2)].map(csvq).join(',')+'\n';
+    x.rows.forEach(r=>csv+=['',r.type,isoToUS(r.date),r.num,r.name,r.memo,r.clr,r.split,n(r.dr),n(r.cr),r.bal.toFixed(2)].map(csvq).join(',')+'\n');
+    csv+=['Total '+x.a.name,'','','','','','','',x.dr.toFixed(2),x.cr.toFixed(2),x.end.toFixed(2)].map(csvq).join(',')+'\n';
+  });
+  const TD=g.reduce((s,x)=>s+x.dr,0), TC=g.reduce((s,x)=>s+x.cr,0);
+  csv+=['TOTAL','','','','','','','',TD.toFixed(2),TC.toFixed(2),''].map(csvq).join(',')+'\n';
+  downloadCSV(csv,`GeneralLedger_AtlasMgmt_${tag}.csv`);
 }
 
 // ── Reconciliation report, laid out like QuickBooks ──
