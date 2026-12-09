@@ -441,6 +441,11 @@
       <div class="card mb-24">
         <div class="card-header">Export for Accountant</div>
         <div class="card-body">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;padding:12px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius)">
+            <label style="font-weight:600;font-size:14px" for="exp-year">Year</label>
+            <select id="exp-year" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;min-width:130px"></select>
+            <span class="text-muted text-sm">Every file below covers only this year.</span>
+          </div>
           <p class="text-muted" style="margin-bottom:20px">Your accountant needs these three files each year. Click to download.</p>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
             <div class="card" style="padding:20px;text-align:center;cursor:pointer" onclick="exportAccountant('gl-csv')">
@@ -847,6 +852,8 @@ function renderPage(p){
   if(p==='reconcile'){ renderRecHistory(); try{ populateReconcileAccount(); }catch(e){}
     const rb=document.getElementById('rr-bank'); if(rb){ const cur=rb.value; rb.innerHTML=accounts.filter(a=>isBankAcct(a)).map(a=>`<option value="${a.id}">${a.name}</option>`).join(''); if(cur) rb.value=cur; else { const al=accounts.find(a=>a.name==='ALMA BANK'); if(al) rb.value=al.id; } }
     const ry=document.getElementById('rr-year'); if(ry&&!ry.value) ry.value=latestYear(); }
+  if(p==='export'){ const ey=document.getElementById('exp-year'); if(ey){ const cur=ey.value; const ys=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
+    ey.innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('')+'<option value="all">All years</option>'; ey.value=cur&&(ys.includes(cur)||cur==='all')?cur:latestYear(); } }
   if(p==='trialbalance') { populateTBYears(); renderTrialBalance(); }
   if(p==='pl') { populatePLYears(); renderPL(); }
   if(p==='balance') renderBalance();
@@ -1975,7 +1982,8 @@ function exportReport(type){
 
 function exportAccountant(type){
   let csv='', filename='';
-  const groups=()=>{ const m=new Map(); transactions.forEach(t=>{ const k=t.txn||t.id; if(!m.has(k)) m.set(k,[]); m.get(k).push(t); });
+  const ey=document.getElementById('exp-year'); const yr=(ey&&ey.value)||latestYear(), all=yr==='all', tag=all?'AllYears':yr;
+  const groups=()=>{ const m=new Map(); transactions.filter(t=>all||t.date.startsWith(yr)).forEach(t=>{ const k=t.txn||t.id; if(!m.has(k)) m.set(k,[]); m.get(k).push(t); });
     return [...m.values()].sort((a,b)=>a[0].date.localeCompare(b[0].date)||String(a[0].txn).localeCompare(String(b[0].txn),undefined,{numeric:true})); };
   if(type==='gl-csv'){
     // Same layout as the QuickBooks Journal report
@@ -1984,11 +1992,12 @@ function exportAccountant(type){
       g.forEach((t,i)=>{ const d=t.type==='debit'?t.amount:0, c=t.type==='credit'?t.amount:0; dr+=d; cr+=c;
         csv+=[i?'':n, i?'':(t.qbType||''), i?'':isoToUS(t.date), i?'':(t.ref||''), (t.name!=null?t.name:(t.desc||'')), t.memo||'', acctName(t.account), d?d.toFixed(2):'', c?c.toFixed(2):''].map(csvq).join(',')+'\n'; });
       csv+=['','','','','','','',dr.toFixed(2),cr.toFixed(2)].map(csvq).join(',')+'\n'; });
-    filename='LandlordBooks_GeneralJournal_AtlasMgmt.csv';
+    filename=`GeneralLedger_AtlasMgmt_${tag}.csv`;
   } else if(type==='tb-csv'){
-    populateTBYears(); exportTrialBalance('csv'); return;
+    populateTBYears(); const ty=document.getElementById('tb-year'), tm=document.getElementById('tb-month'), py=ty.value, pm=tm.value;
+    ty.value=all?latestYear():yr; tm.value=''; exportTrialBalance('csv'); ty.value=py; tm.value=pm; return;
   } else if(type==='rec-csv'){
-    openRecReport(null, `${latestYear()}-12-31`); return;
+    openRecReport(null, `${all?latestYear():yr}-12-31`); return;
   } else if(type==='iif'){
     const tt={'Check':'CHECK','Deposit':'DEPOSIT','General Journal':'GENERAL JOURNAL','Invoice':'GENERAL JOURNAL'};
     csv='!TRNS\tTRNSID\tTRNSTYPE\tDATE\tACCNT\tNAME\tAMOUNT\tDOCNUM\tMEMO\tCLEAR\n!SPL\tSPLID\tTRNSTYPE\tDATE\tACCNT\tNAME\tAMOUNT\tDOCNUM\tMEMO\tCLEAR\n!ENDTRNS\n';
@@ -2000,7 +2009,7 @@ function exportAccountant(type){
       g.forEach((t,i)=>{ const amt=(t.type==='debit'?1:-1)*t.amount;
         csv+=[i?'SPL':'TRNS','',ty,isoToUS(t.date),clean(acctName(t.account)),clean(t.name!=null?t.name:t.desc),amt.toFixed(2),clean(t.ref),clean(t.memo),t.cleared?'Y':'N'].join('\t')+'\n'; });
       csv+='ENDTRNS\n'; });
-    filename='LandlordBooks_QuickBooks_AtlasMgmt.IIF';
+    filename=`QuickBooks_AtlasMgmt_${tag}.IIF`;
   }
   downloadCSV(csv,filename);
 }
