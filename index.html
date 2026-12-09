@@ -20,7 +20,8 @@
   @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;display:flex;height:100vh;overflow:hidden}
-  #sidebar{width:var(--sidebar);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+  #ledger-table td.amount{text-align:right;white-space:nowrap}
+  #sidebar{flex:0 0 var(--sidebar);width:var(--sidebar);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
   .logo{padding:16px 20px;font-size:17px;font-weight:700;color:var(--accent);border-bottom:1px solid var(--border);letter-spacing:-.3px}
   .logo span{font-weight:400;color:var(--text-muted)}
   .logo-sub{font-size:10px;font-weight:500;color:var(--text-light);margin-top:2px}
@@ -215,23 +216,22 @@
 
     <!-- GENERAL LEDGER -->
     <div class="page" id="page-ledger">
-      <div class="flex gap-8 mb-16">
-        <input class="search-box" id="ledger-search" placeholder="Search transactions…" oninput="renderLedger()">
-        <select id="ledger-acct-filter" onchange="renderLedger()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none">
-          <option value="">All Accounts</option>
-        </select>
-        <select id="ledger-prop-filter" onchange="renderLedger()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none">
-          <option value="">All Properties</option>
-        </select>
+      <div class="flex gap-8 mb-16" style="flex-wrap:wrap;align-items:center">
+        <select id="ledger-year" onchange="renderLedger()" style="width:auto;min-width:140px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"></select>
+        <select id="ledger-acct-filter" onchange="renderLedger()" style="width:auto;min-width:140px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="">All Accounts</option></select>
+        <input class="search-box" id="ledger-search" style="width:260px" placeholder="Search payee, check #, amount…" oninput="renderLedger()">
+        <button class="btn btn-secondary btn-sm" onclick="ledgerOpenAll(true)">Open all</button>
+        <button class="btn btn-secondary btn-sm" onclick="ledgerOpenAll(false)">Close all</button>
+        <select id="ledger-prop-filter" style="display:none"><option value="">All Properties</option></select>
       </div>
       <div class="card">
         <div class="card-header">
-          General Ledger
+          General Ledger <span id="ledger-period" style="font-weight:400;color:var(--text-muted)"></span>
           <div style="font-size:12px;color:var(--text-muted);font-weight:400" id="ledger-summary"></div>
         </div>
         <div class="tbl-wrap">
-          <table id="ledger-table">
-            <thead><tr><th>Date</th><th>Ref #</th><th>Description</th><th>Property</th><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th><th></th></tr></thead>
+          <table id="ledger-table" style="font-size:13px">
+            <thead><tr><th>Date</th><th>Type</th><th>Num</th><th>Name / Memo</th><th>Other side</th><th style="text-align:right">Debit</th><th style="text-align:right">Credit</th><th style="text-align:right">Balance</th><th></th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -903,32 +903,52 @@ function renderDashboard(){
 //  LEDGER
 // ═══════════════════════════════════════════════════
 function populateLedgerFilters(){
-  const af=document.getElementById('ledger-acct-filter');
-  const pf=document.getElementById('ledger-prop-filter');
-  const cur=af.value;
-  af.innerHTML='<option value="">All Accounts</option>'+accounts.map(a=>`<option value="${a.id}">${a.num} ${a.name}</option>`).join('');
+  const af=document.getElementById('ledger-acct-filter'), yf=document.getElementById('ledger-year');
+  const cur=af.value, cy=yf.value;
+  af.innerHTML='<option value="">All Accounts</option>'+[...accounts].filter(a=>transactions.some(t=>t.account===a.id)).sort((a,b)=>String(a.num).localeCompare(String(b.num))).map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
   af.value=cur;
-  pf.innerHTML='<option value="">All Properties</option>'+properties.map(p=>`<option value="${p}">${p}</option>`).join('');
+  const ys=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
+  yf.innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('')+'<option value="all">All years</option>';
+  yf.value=cy&&(ys.includes(cy)||cy==='all')?cy:latestYear();
 }
 
 let ledgerPage=0;
 const LEDGER_PAGE_SIZE=100;
 let ledgerFiltered=[];
 
+let ledgerOpen=new Set();
+function ledgerToggle(id){ if(ledgerOpen.has(id)) ledgerOpen.delete(id); else ledgerOpen.add(id); renderLedger(); }
+function ledgerOpenAll(on){ ledgerOpen=new Set(on?glData(document.getElementById('ledger-year').value||latestYear()).map(x=>x.a.id):[]); renderLedger(); }
 function renderLedger(){
-  const q=(document.getElementById('ledger-search').value||'').toLowerCase();
+  const yr=document.getElementById('ledger-year').value||latestYear();
   const af=document.getElementById('ledger-acct-filter').value;
-  const pf=document.getElementById('ledger-prop-filter').value;
-  let list=[...transactions].sort((a,b)=>a.date.localeCompare(b.date));
-  if(q) list=list.filter(t=>t.desc.toLowerCase().includes(q)||(t.ref||'').toLowerCase().includes(q)||(t.property||'').toLowerCase().includes(q));
-  if(af) list=list.filter(t=>t.account===af);
-  if(pf) list=list.filter(t=>t.property===pf);
-  ledgerFiltered=list;
-  ledgerPage=0;
-  renderLedgerPage();
-  const totalIn=list.filter(t=>t.type==='credit').reduce((s,t)=>s+t.amount,0);
-  const totalOut=list.filter(t=>t.type==='debit').reduce((s,t)=>s+t.amount,0);
-  document.getElementById('ledger-summary').textContent=`${list.length} transactions · Credits: ${fmt(totalIn)} · Debits: ${fmt(totalOut)}`;
+  const q=(document.getElementById('ledger-search').value||'').toLowerCase().trim();
+  const f=v=>(v<-0.004?'-':'')+'$'+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  let g=glData(yr);
+  if(af) g=g.filter(x=>x.a.id===af); else g=g.filter(x=>x.rows.length);
+  const match=r=>!q||[r.name,r.memo,r.num,r.split,r.type,r.dr?r.dr.toFixed(2):'',r.cr?r.cr.toFixed(2):'',isoToUS(r.date)].join(' ').toLowerCase().includes(q);
+  if(q) g=g.map(x=>{ const sh=x.rows.filter(match); return {...x,shown:sh,dr:sh.reduce((s,r)=>s+r.dr,0),cr:sh.reduce((s,r)=>s+r.cr,0)}; }).filter(x=>x.shown.length); else g=g.map(x=>({...x,shown:x.rows}));
+  const open=x=>af||q||ledgerOpen.has(x.a.id);
+  let h='', lines=0, TD=0, TC=0;
+  g.forEach(x=>{
+    lines+=x.shown.length; TD+=x.dr; TC+=x.cr; const o=open(x);
+    h+=`<tr style="background:var(--surface2);cursor:pointer" onclick="ledgerToggle('${x.a.id}')">
+      <td colspan="5" style="font-weight:700">${o?'▾':'▸'} ${e(x.a.name)} <span class="text-muted" style="font-weight:400;font-size:12px">· ${x.shown.length} ${x.shown.length===1?'entry':'entries'}${q?' found':''} · starts at ${f(x.begin)}</span></td>
+      <td class="amount" style="font-weight:600">${x.dr?f(x.dr):''}</td><td class="amount" style="font-weight:600">${x.cr?f(x.cr):''}</td>
+      <td class="amount" style="font-weight:700">${f(x.end)}</td><td></td></tr>`;
+    if(!o) return;
+    if(!q&&Math.abs(x.begin)>0.004) h+=`<tr><td colspan="7" class="text-muted">Beginning balance</td><td class="amount">${f(x.begin)}</td><td></td></tr>`;
+    x.shown.forEach(r=>{ h+=`<tr>
+      <td style="white-space:nowrap">${isoToUS(r.date)}</td><td class="text-muted">${e(r.type)}</td><td class="text-muted">${e(r.num)}</td><td>${e(r.name)}${r.memo&&r.memo!==r.name?`<div class="text-muted" style="font-size:11.5px">${e(r.memo)}</div>`:''}</td><td class="text-muted">${e(r.split)}</td>
+      <td class="amount debit">${r.dr?f(r.dr):''}</td><td class="amount credit">${r.cr?f(r.cr):''}</td><td class="amount">${f(r.bal)}</td>
+      <td><button class="btn btn-secondary btn-sm" style="padding:2px 7px" title="Delete this entry" onclick="event.stopPropagation();deleteTxn('${r.id}')">✕</button></td></tr>`; });
+    h+=`<tr style="font-weight:600"><td colspan="5">Total ${e(x.a.name)}</td><td class="amount">${f(x.dr)}</td><td class="amount">${f(x.cr)}</td><td class="amount">${f(x.end)}</td><td></td></tr>`;
+  });
+  document.querySelector('#ledger-table tbody').innerHTML=h||'<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px">Nothing found.</td></tr>';
+  const pg=document.getElementById('ledger-pagination'); if(pg) pg.remove();
+  document.getElementById('ledger-period').textContent=yr==='all'?'— all years':`— ${yr}`;
+  document.getElementById('ledger-summary').innerHTML=`${g.length} accounts with entries · ${lines} lines · click an account to open it · Debits ${f(TD)} · Credits ${f(TC)} ${!af&&!q?(Math.abs(TD-TC)<0.01?'<span style="color:var(--success)">✓ balanced</span>':'<span style="color:var(--danger)">⚠ not balanced</span>'):''}`;
 }
 
 function renderLedgerPage(){
@@ -2368,7 +2388,7 @@ function glData(yr){
     const rows=lines.map(t=>{ bal+=nat(t);
       const others=(byTxn.get(t.txn||t.id)||[]).filter(x=>x!==t&&x.account!==t.account);
       const split=others.length===0?'':(new Set(others.map(x=>x.account)).size>1?'-SPLIT-':acctName(others[0].account));
-      return {type:t.qbType||(t.type==='debit'?'Deposit':'Check'),date:t.date,num:t.ref&&t.ref!=='CSV'?t.ref:'',name:t.name!=null?t.name:(t.desc||''),memo:t.memo||'',clr:t.cleared&&isBankAcct(a)?'X':'',split,
+      return {id:t.id,type:t.qbType||(t.type==='debit'?'Deposit':'Check'),date:t.date,num:t.ref&&t.ref!=='CSV'?t.ref:'',name:t.name!=null?t.name:(t.desc||''),memo:t.memo||'',clr:t.cleared&&isBankAcct(a)?'X':'',split,
         dr:t.type==='debit'?t.amount:0,cr:t.type==='credit'?t.amount:0,bal}; });
     out.push({a,begin,rows,dr:rows.reduce((s,r)=>s+r.dr,0),cr:rows.reduce((s,r)=>s+r.cr,0),end:bal});
   });
