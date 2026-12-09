@@ -397,14 +397,11 @@
 
     <!-- IMPORT -->
     <div class="page" id="page-import">
-      <div class="card mb-24" style="border:1px solid var(--border);margin-bottom:16px;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;border-radius:var(--radius)">
-        <span style="font-size:13px;color:var(--text-muted)">Start fresh before importing? Clear all existing transactions first.</span>
-        <button class="btn btn-secondary btn-sm" onclick="if(confirm('Delete ALL transactions and start fresh? This cannot be undone.')){transactions=[];persist().then(()=>{renderDashboard();toast('All transactions cleared ✓');});}">🗑 Clear All Transactions</button>
-      </div>
       <div class="card mb-24">
         <div class="card-header">Import from QuickBooks or your bank</div>
         <div class="card-body">
-          <p class="text-muted" style="margin-bottom:16px">Drop in <strong>any</strong> QuickBooks export or bank CSV — one file or several at once. LandlordBooks figures out what each file is, skips anything already in your books, and shows you exactly what will change before anything is saved.</p>
+          
+          <div id="import-checklist" style="margin-bottom:16px"></div>
           <div class="import-zone" id="import-zone" onclick="document.getElementById('smart-file').click()">
             <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <div style="font-weight:600;margin-bottom:4px">Click to choose files</div>
@@ -881,6 +878,7 @@ document.querySelectorAll('.nav-item').forEach(el=>{
 });
 
 function renderPage(p){
+  if(p==='import') renderImportChecklist();
   if(p==='dashboard') renderDashboard();
   if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
   if(p==='accounts') renderAccounts();
@@ -2375,7 +2373,7 @@ async function applySmartImport(){
     }
   }
   await persist();
-  renderDashboard();
+  renderDashboard(); renderImportChecklist();
   if(last) showClearedHistory(last);
   toast(`Done ✓ ${added?added+' new transactions added. ':''}${last?'Reconciliation updated. ':''}${stmtDone.length?stmtDone.join(', ')+' reconciled.':''}`);
   if(stmtDone.length){ document.querySelector('[data-page=reconcile]').click(); }
@@ -2464,6 +2462,28 @@ function parseQBJournal(raw){
   importNewAccts=added;
   return out;
 }
+// Checklist on the Import page: which QuickBooks files this company still needs
+function renderImportChecklist(){
+  const el=document.getElementById('import-checklist'); if(!el) return;
+  const items=[
+    {done:transactions.some(t=>t.txn&&/^qb/.test(t.txn)), name:'Journal', need:'Must have', what:'all the entries',
+     how:'Reports → Accountant &amp; Taxes → <b>Journal</b> → Dates: <b>All</b>'},
+    {done:accounts.some(a=>a.qbList), name:'Account Listing', need:'Good to have', what:'the right type for every account',
+     how:'Reports → List → <b>Account Listing</b>'},
+    {done:transactions.some(t=>t.reconciled), name:'Cleared checks', need:'Good to have', what:'which checks already cleared the bank',
+     how:'the same <b>cleared checks</b> report you made for Atlas'}];
+  const left=items.filter(i=>!i.done).length;
+  el.innerHTML=`<div style="border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;background:var(--surface2)">
+    <div style="font-weight:700;margin-bottom:4px">${left?`Bring in ${coName()} from QuickBooks`:`✓ ${coName()} is all brought in from QuickBooks`}</div>
+    <div class="text-muted text-sm" style="margin-bottom:10px">In QuickBooks, open each report below and save it as CSV (<b>Excel → Create New Worksheet → CSV file</b>). Then drop the files in the box below. You can drop them one at a time or all together.</div>
+    ${items.map(i=>`<div style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--border)">
+      <div style="font-size:18px;line-height:1.2;width:22px;color:${i.done?'var(--success)':'var(--text-light)'}">${i.done?'✓':'○'}</div>
+      <div style="flex:1"><div><strong>${i.name}</strong> <span class="badge ${i.need==='Must have'?'badge-yellow':'badge-gray'}" style="margin-left:4px">${i.need}</span>
+        <span class="text-muted text-sm"> — ${i.what}</span>${i.done?' <span style="color:var(--success);font-size:12.5px;font-weight:600">· brought in</span>':''}</div>
+        <div class="text-muted text-sm">${i.how}</div></div></div>`).join('')}
+  </div>`;
+}
+
 // QuickBooks "Account Listing" report: the real type and number of every account
 const QB_TYPE={'bank':'asset','accounts receivable':'asset','other current asset':'asset','fixed asset':'asset','other asset':'asset',
   'accounts payable':'liability','credit card':'liability','other current liability':'liability','long term liability':'liability',
@@ -2479,7 +2499,8 @@ function applyAccountTypes(list,accts,dry){
   list.forEach(r=>{
     const last=r.name.split(':').pop().trim();
     let a=accts.find(x=>x.name===r.name)||accts.find(x=>x.name===last);
-    if(!a){ if(!dry){ accts.push({id:'qa'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),num:r.num||'',name:r.name,type:r.type,bank:r.bank,desc:r.desc||'From QuickBooks'}); } added++; return; }
+    if(!a){ if(!dry){ accts.push({id:'qa'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),num:r.num||'',name:r.name,type:r.type,bank:r.bank,desc:r.desc||'From QuickBooks',qbList:true}); } added++; return; }
+    if(!dry) a.qbList=true;
     if(a.type!==r.type||!!a.bank!==r.bank||(r.num&&a.num!==r.num)){ changed++; if(!dry){ a.type=r.type; a.bank=r.bank; if(r.num) a.num=r.num; } }
   });
   return {changed,added};
