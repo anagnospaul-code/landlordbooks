@@ -487,55 +487,39 @@
 
 <!-- ADD TRANSACTION MODAL -->
 <div class="modal-bg" id="txn-modal" style="display:none">
-  <div class="modal">
+  <div class="modal" style="max-width:640px">
     <div class="modal-header">
-      Add Transaction
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-sm" id="wk-check" onclick="setTxnKind('check')">✍ Write a check</button>
+        <button class="btn btn-sm" id="wk-dep" onclick="setTxnKind('deposit')">💵 Make a deposit</button>
+      </div>
       <button class="close-btn" onclick="closeTxnModal()">×</button>
     </div>
-    <div class="modal-body">
-      <div class="form-grid" style="margin-bottom:14px">
-        <div class="form-group">
-          <label>Date *</label>
-          <input type="date" id="txn-date">
-        </div>
-        <div class="form-group">
-          <label>Reference #</label>
-          <input type="text" id="txn-ref" placeholder="Check #, invoice #…">
-        </div>
-        <div class="form-group span2">
-          <label>Description *</label>
-          <input type="text" id="txn-desc" placeholder="e.g. Rent received — Unit 4B">
-        </div>
-        <div class="form-group">
-          <label>Account *</label>
-          <select id="txn-account"></select>
-        </div>
-        <div class="form-group">
-          <label>Property / Unit</label>
-          <select id="txn-property">
-            <option value="">— All Properties —</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Amount ($) *</label>
-          <input type="number" id="txn-amount" step="0.01" placeholder="0.00">
-        </div>
-        <div class="form-group">
-          <label>Type</label>
-          <select id="txn-type">
-            <option value="debit">Money out (check / payment)</option>
-            <option value="credit">Money in (deposit)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Bank account *</label>
-          <select id="txn-bank"></select>
-        </div>
+    <div class="modal-body" onkeydown="if(event.key==='Enter'&&event.target.tagName!=='SELECT'){event.preventDefault();saveTxn(true);}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px">
+        <div class="form-group" style="margin:0;flex:1"><label>Bank account</label><select id="txn-bank" onchange="refreshCheckNo()"></select></div>
+        <div style="font-size:13px;color:var(--text-muted);padding-bottom:8px">Balance <strong id="txn-bank-bal" style="color:var(--text)"></strong></div>
       </div>
+      <div style="border:1px solid var(--border);border-radius:var(--radius);padding:16px;background:var(--surface2)">
+        <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px">
+          <div class="form-group" style="margin:0"><label>Date</label><input type="date" id="txn-date"></div>
+          <div class="form-group" style="margin:0" id="txn-ref-wrap"><label>Check #</label><input type="text" id="txn-ref" placeholder="—"></div>
+          <div class="form-group" style="margin:0"><label>Amount $</label><input type="number" id="txn-amount" step="0.01" min="0" placeholder="0.00" style="font-size:16px;font-weight:600"></div>
+        </div>
+        <div class="form-group" style="margin:0 0 12px"><label id="txn-payee-label">Pay to the order of</label>
+          <input type="text" id="txn-desc" list="dl-payees" placeholder="Start typing a name…" autocomplete="off" oninput="payeePicked()" onchange="payeePicked(true)">
+          <datalist id="dl-payees"></datalist></div>
+        <div class="form-group" style="margin:0 0 4px"><label id="txn-acct-label">Expense account</label><select id="txn-account"></select></div>
+        <div class="text-muted text-sm" id="txn-hint" style="min-height:18px;margin-bottom:8px"></div>
+        <div class="form-group" style="margin:0"><label>Memo (optional)</label><input type="text" id="txn-memo" placeholder="e.g. December bill"></div>
+      </div>
+      <select id="txn-type" style="display:none"><option value="debit">out</option><option value="credit">in</option></select>
+      <select id="txn-property" style="display:none"><option value=""></option></select>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeTxnModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveTxn()">Save Transaction</button>
+      <button class="btn btn-secondary" onclick="saveTxn(true)">Save &amp; New</button>
+      <button class="btn btn-primary" onclick="saveTxn(false)">Save &amp; Close</button>
     </div>
   </div>
 </div>
@@ -864,8 +848,7 @@ function renderPage(p){
 
 function renderHeaderActions(p){
   const el = document.getElementById('header-actions');
-  if(p==='ledger') el.innerHTML=`<button class="btn btn-secondary btn-sm" onclick="openPropModal()">+ Property</button><button class="btn btn-primary" onclick="openTxnModal()">+ Transaction</button>`;
-  else if(p==='dashboard') el.innerHTML=`<button class="btn btn-primary" onclick="openTxnModal()">+ Transaction</button>`;
+  if(p==='ledger'||p==='dashboard') el.innerHTML=`<button class="btn btn-secondary" onclick="openTxnModal('deposit')">💵 Make a deposit</button><button class="btn btn-primary" onclick="openTxnModal('check')">✍ Write a check</button>`;
   else el.innerHTML='';
 }
 
@@ -1053,37 +1036,96 @@ function saveAccount(){
 // ═══════════════════════════════════════════════════
 //  TRANSACTION MODAL
 // ═══════════════════════════════════════════════════
-function openTxnModal(){
+let payeeInfo=new Map();
+function buildPayees(){
+  // who was paid / who paid us before, and which account the other side went to last time
+  payeeInfo=new Map(); const byTxn=new Map();
+  transactions.forEach(t=>{ const k=t.txn||t.id; if(!byTxn.has(k)) byTxn.set(k,[]); byTxn.get(k).push(t); });
+  [...transactions].filter(t=>isBankLine(t)&&(t.name||'').trim()).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+    const other=(byTxn.get(t.txn||t.id)||[]).find(x=>x!==t&&!isBankAcct(x.account));
+    const key=t.name.trim().toLowerCase(), cur=payeeInfo.get(key)||{name:t.name.trim(),n:0};
+    cur.n++; cur.last=t.date; if(other){ if(t.type==='credit') {cur.outAcct=other.account; cur.outAmt=t.amount;} else {cur.inAcct=other.account; cur.inAmt=t.amount;} }
+    payeeInfo.set(key,cur); });
+}
+let txnKind='check';
+function setTxnKind(k){
+  const changed=k!==txnKind; txnKind=k; const chk=k==='check';
+  if(changed) document.getElementById('txn-account').value='';
+  document.getElementById('txn-type').value=chk?'debit':'credit';
+  document.getElementById('wk-check').className='btn btn-sm '+(chk?'btn-primary':'btn-secondary');
+  document.getElementById('wk-dep').className='btn btn-sm '+(chk?'btn-secondary':'btn-primary');
+  document.getElementById('txn-ref-wrap').querySelector('label').textContent=chk?'Check #':'Ref # (optional)';
+  document.getElementById('txn-payee-label').textContent=chk?'Pay to the order of':'Received from';
+  document.getElementById('txn-acct-label').textContent=chk?'Expense account (what it was for)':'Income account (what it was for)';
+  const list=[...payeeInfo.values()].filter(p=>chk?p.outAcct:p.inAcct).sort((a,b)=>b.last.localeCompare(a.last));
+  document.getElementById('dl-payees').innerHTML=list.slice(0,400).map(p=>`<option value="${p.name.replace(/"/g,'&quot;')}">`).join('');
+  fillAcctSelect(); refreshCheckNo(); payeePicked(true);
+  // deposits: start with the income account deposits usually go to
   const sel=document.getElementById('txn-account');
-  sel.innerHTML=accounts.map(a=>`<option value="${a.id}">${a.num} ${a.name}</option>`).join('');
-  const psel=document.getElementById('txn-property');
-  psel.innerHTML='<option value="">— All Properties —</option>'+properties.map(p=>`<option value="${p}">${p}</option>`).join('');
-  const today=new Date().toISOString().slice(0,10);
-  document.getElementById('txn-date').value=today;
+  if(!chk&&!sel.value){ const cnt=new Map(), cut=String(+latestYear()-1);
+    transactions.forEach(t=>{ if(t.date<cut||!isBankLine(t)||t.type!=='debit'||!t.txn) return;
+      const o=transactions.find(x=>x.txn===t.txn&&x!==t&&acctById(x.account).type==='income'); if(o) cnt.set(o.account,(cnt.get(o.account)||0)+1); });
+    const top=[...cnt].sort((a,b)=>b[1]-a[1])[0]; if(top) sel.value=top[0]; }
+}
+function fillAcctSelect(){
+  const sel=document.getElementById('txn-account'), cur=sel.value, chk=txnKind==='check';
+  const grp=(label,list)=>list.length?`<optgroup label="${label}">`+list.sort((a,b)=>a.name.localeCompare(b.name)).map(a=>`<option value="${a.id}">${a.name}</option>`).join('')+'</optgroup>':'';
+  const used=new Set(transactions.map(t=>t.account)), real=accounts.filter(a=>!isBankAcct(a)&&(used.has(a.id)||!a.desc||a.desc!=='From QuickBooks'));
+  const main=real.filter(a=>a.type===(chk?'expense':'income')), other=real.filter(a=>a.type!==(chk?'expense':'income'));
+  sel.innerHTML='<option value="">— pick an account —</option>'+grp(chk?'Expenses':'Income',main)+grp('Other accounts',other);
+  if(cur&&[...sel.options].some(o=>o.value===cur)) sel.value=cur;
+}
+function refreshCheckNo(){
+  const bank=document.getElementById('txn-bank').value, bal=natBal(acctById(bank),transactions.filter(t=>t.account===bank));
+  document.getElementById('txn-bank-bal').textContent=sfmt(bal);
+  const ref=document.getElementById('txn-ref');
+  if(txnKind!=='check'){ if(/^\d+$/.test(ref.value)) ref.value=''; return; }
+  const nums=transactions.filter(t=>t.account===bank&&/^\d{3,6}$/.test(String(t.ref||'').trim())).map(t=>+t.ref);
+  ref.value=nums.length?String(Math.max(...nums)+1):'';
+}
+function payeePicked(force){
+  const name=document.getElementById('txn-desc').value.trim().toLowerCase(), p=payeeInfo.get(name), hint=document.getElementById('txn-hint');
+  if(!p){ hint.textContent=name?'New name — pick the account below.':''; return; }
+  const acct=txnKind==='check'?p.outAcct:p.inAcct, amt=txnKind==='check'?p.outAmt:p.inAmt;
+  if(acct){ document.getElementById('txn-account').value=acct; hint.innerHTML=`Last time: <strong>${acctName(acct)}</strong>, ${fmt(amt)} on ${isoToUS(p.last)}`; }
+}
+function openTxnModal(kind){
+  buildPayees();
   const banks=accounts.filter(a=>isBankAcct(a));
-  document.getElementById('txn-bank').innerHTML=banks.map(a=>`<option value="${a.id}" ${a.name==='ALMA BANK'?'selected':''}>${a.name}</option>`).join('');
+  const bsel=document.getElementById('txn-bank'); const keep=bsel.value;
+  bsel.innerHTML=banks.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
+  bsel.value=keep&&banks.some(a=>a.id===keep)?keep:((banks.find(a=>a.name==='ALMA BANK')||banks[0]||{}).id||'');
+  document.getElementById('txn-date').value=new Date().toISOString().slice(0,10);
+  ['txn-desc','txn-amount','txn-memo'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('txn-modal').style.display='flex';
+  setTxnKind(kind||txnKind||'check');
+  setTimeout(()=>document.getElementById('txn-desc').focus(),50);
 }
 function closeTxnModal(){ document.getElementById('txn-modal').style.display='none'; }
-function saveTxn(){
+function saveTxn(again){
   const date=document.getElementById('txn-date').value;
-  const desc=document.getElementById('txn-desc').value.trim();
-  const amount=Math.abs(parseFloat(document.getElementById('txn-amount').value));
+  const name=document.getElementById('txn-desc').value.trim();
+  const memo=document.getElementById('txn-memo').value.trim();
+  const amount=Math.round(Math.abs(parseFloat(document.getElementById('txn-amount').value))*100)/100;
   const account=document.getElementById('txn-account').value;
   const bank=document.getElementById('txn-bank').value;
-  const out=document.getElementById('txn-type').value==='debit';
-  if(!date||!desc||!amount||!account||!bank){ alert('Date, description, account, bank and amount are required.'); return; }
-  if(account===bank){ alert('Pick a category account that is not the bank itself.'); return; }
-  const tx='m'+Date.now(), ref=document.getElementById('txn-ref').value.trim();
-  const base={txn:tx,qbType:out?'Check':'Deposit',date,ref,desc,name:desc,property:document.getElementById('txn-property').value||'',amount,cleared:false,reconciled:false};
-  // money out: expense side is a debit, bank side a credit (and the other way round for money in)
+  const out=txnKind==='check';
+  const miss=[!date&&'date',!name&&(out?'who it\'s paid to':'who it\'s from'),!amount&&'amount',!account&&'account',!bank&&'bank'].filter(Boolean);
+  if(miss.length){ alert('Please fill in: '+miss.join(', ')+'.'); return; }
+  if(account===bank){ alert('Pick an account that is not the bank itself.'); return; }
+  const ref=document.getElementById('txn-ref').value.trim();
+  if(out&&ref&&transactions.some(t=>t.account===bank&&String(t.ref||'').trim()===ref)&&!confirm(`Check #${ref} is already in your books for ${acctName(bank)}. Save anyway?`)) return;
+  const tx='m'+Date.now();
+  const base={txn:tx,qbType:out?'Check':'Deposit',date,ref,name,memo,desc:[name,memo].filter(Boolean).join(' — '),property:'',amount,cleared:false,reconciled:false};
+  // a check: the expense side is a debit and the bank side a credit (the other way round for a deposit)
   transactions.push({...base,id:tx+'-1',account,type:out?'debit':'credit'});
   transactions.push({...base,id:tx+'-2',account:bank,type:out?'credit':'debit',bank:acctName(bank)});
-  persist(); closeTxnModal();
-  ['txn-ref','txn-desc','txn-amount'].forEach(id=>document.getElementById(id).value='');
+  persist();
+  toast(`${out?'Check'+(ref?' #'+ref:''):'Deposit'} saved ✓  ${name}  ${fmt(amount)}`);
   if(currentPage==='ledger') renderLedger();
   if(currentPage==='dashboard') renderDashboard();
-  toast('Transaction saved ✓');
+  if(again){ buildPayees(); ['txn-desc','txn-amount','txn-memo'].forEach(id=>document.getElementById(id).value=''); setTxnKind(txnKind); document.getElementById('txn-desc').focus(); }
+  else closeTxnModal();
 }
 
 // ═══════════════════════════════════════════════════
