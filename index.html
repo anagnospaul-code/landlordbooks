@@ -264,21 +264,10 @@
     <!-- RECONCILIATION -->
     <div class="page" id="page-reconcile">
 
-      <!-- STEP 1: Mark old history as reconciled -->
+      <!-- RECONCILIATION HISTORY -->
       <div class="card mb-24">
-        <div class="card-header">Step 1 — Mark History as Reconciled (One-Time Setup)</div>
-        <div class="card-body">
-          <p class="text-muted" style="margin-bottom:16px">Everything in QuickBooks was already reconciled. Click below to mark all transactions up to your last reconciled statement date as <strong>Reconciled</strong> in one click.</p>
-          <div style="display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap">
-            <div class="form-group" style="margin:0">
-              <label>Last Reconciled Date</label>
-              <input type="date" id="rec-cutoff-date" value="2024-12-31" style="width:180px">
-            </div>
-            <button class="btn btn-primary" onclick="markHistoryReconciled()">✓ Mark Up to Date</button>
-            <button class="btn btn-secondary" onclick="markAllReconciled()" title="Marks every transaction in the ledger as reconciled">Mark ALL (ignore date)</button>
-          </div>
-          <div id="rec-history-result" style="display:none;margin-top:16px;padding:12px 16px;border-radius:var(--radius);font-size:13px"></div>
-        </div>
+        <div class="card-header">Reconciliation History</div>
+        <div class="card-body" id="rec-history"></div>
       </div>
 
       <!-- STEP 2: Monthly bank statement upload -->
@@ -389,18 +378,22 @@
     <div class="page" id="page-import">
       <div class="card mb-24" style="border:1px solid var(--border);margin-bottom:16px;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;border-radius:var(--radius)">
         <span style="font-size:13px;color:var(--text-muted)">Start fresh before importing? Clear all existing transactions first.</span>
-        <button class="btn btn-secondary btn-sm" onclick="if(confirm('Delete ALL transactions and start fresh? This cannot be undone.')){transactions=[];persist();renderAll();toast('All transactions cleared ✓');}">🗑 Clear All Transactions</button>
+        <button class="btn btn-secondary btn-sm" onclick="if(confirm('Delete ALL transactions and start fresh? This cannot be undone.')){transactions=[];persist().then(()=>{renderDashboard();toast('All transactions cleared ✓');});}">🗑 Clear All Transactions</button>
       </div>
       <div class="card mb-24">
-        <div class="card-header">Import Bank Transactions (CSV)</div>
+        <div class="card-header">Import from QuickBooks or your bank</div>
         <div class="card-body">
-          <p class="text-muted mb-16" style="margin-bottom:16px">Upload a CSV from your bank (Alma Bank or any institution). Columns needed: <strong>Date, Description, Amount</strong> (negative = debit). Optional: <strong>Reference</strong>.</p>
-          <div class="import-zone" id="import-zone" onclick="document.getElementById('csv-file').click()">
+          <p class="text-muted" style="margin-bottom:16px">Drop in <strong>any</strong> QuickBooks export or bank CSV — one file or several at once. LandlordBooks figures out what each file is, skips anything already in your books, and shows you exactly what will change before anything is saved.</p>
+          <div class="import-zone" id="import-zone" onclick="document.getElementById('smart-file').click()">
             <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <div style="font-weight:600;margin-bottom:4px">Click to upload CSV</div>
-            <div class="text-muted text-sm">or drag and drop here</div>
+            <div style="font-weight:600;margin-bottom:4px">Click to choose files</div>
+            <div class="text-muted text-sm">or drag and drop them here · QuickBooks Journal, cleared checks, or bank statements</div>
           </div>
+          <input type="file" id="smart-file" accept=".csv" multiple style="display:none" onchange="smartImport(this.files);this.value=''">
           <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleCSV(this)">
+          <input type="file" id="cleared-file" accept=".csv" style="display:none" onchange="handleClearedCSV(this)">
+          <div id="smart-plan" style="display:none;margin-top:16px"></div>
+          <div id="cleared-result" style="display:none;margin-top:16px;padding:14px;border-radius:var(--radius);font-size:13px"></div>
         </div>
       </div>
       <div id="import-preview" style="display:none">
@@ -421,20 +414,6 @@
         </div>
       </div>
 
-      <!-- MARK CLEARED SECTION -->
-      <div class="card mb-24" style="margin-top:16px">
-        <div class="card-header">Mark Cleared Checks (QuickBooks export)</div>
-        <div class="card-body">
-          <p class="text-muted" style="margin-bottom:16px">Upload your QuickBooks "cleared checks" CSV (with the <strong>Clr</strong> column). This marks each matching transaction as cleared — without re-importing anything.</p>
-          <div class="import-zone" onclick="document.getElementById('cleared-file').click()" style="cursor:pointer">
-            <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
-            <div style="font-weight:600;margin-bottom:4px">Click to upload Cleared Checks CSV</div>
-            <div class="text-muted text-sm">Columns needed: Date, Num (check#), Amount, Clr</div>
-          </div>
-          <input type="file" id="cleared-file" accept=".csv" style="display:none" onchange="handleClearedCSV(this)">
-          <div id="cleared-result" style="display:none;margin-top:16px;padding:14px;border-radius:var(--radius);font-size:13px"></div>
-        </div>
-      </div>
     </div>
 
     <!-- EXPORT -->
@@ -596,17 +575,106 @@
 
 <script>
 // ═══════════════════════════════════════════════════
-//  DATA STORE (localStorage)
+//  DATA STORE (file-based via Electron, localStorage fallback)
 // ═══════════════════════════════════════════════════
 const KEYS = { txns:'lb_txns', accounts:'lb_accounts', properties:'lb_properties' };
-function load(k){ try{ return JSON.parse(localStorage.getItem(k)||'null') }catch(e){return null} }
-function save(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
+function lsLoad(k){ try{ return JSON.parse(localStorage.getItem(k)||'null') }catch(e){return null} }
+function lsSave(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)) }catch(e){} }
 
-let transactions = load(KEYS.txns) || seedTxns();
-let accounts     = load(KEYS.accounts) || seedAccounts();
-let properties   = load(KEYS.properties) || ['Atlas Management — All Properties'];
+let transactions = lsLoad(KEYS.txns) || seedTxns();
+let accounts     = lsLoad(KEYS.accounts) || seedAccounts();
+let properties   = lsLoad(KEYS.properties) || ['Atlas Management — All Properties'];
+let statements   = []; // bank statements reconciled in LandlordBooks
 
-function persist(){ save(KEYS.txns,transactions); save(KEYS.accounts,accounts); save(KEYS.properties,properties); }
+// Save — tries Electron file API first, falls back to IndexedDB (no size limit)
+async function persist(){
+  // Always save accounts/properties to localStorage (small)
+  lsSave(KEYS.accounts, accounts);
+  lsSave(KEYS.properties, properties);
+  // Save everything to IndexedDB (no 5MB limit, works in Electron)
+  await idbSave('transactions', transactions);
+  await idbSave('accounts', accounts);
+  await idbSave('properties', properties);
+  await idbSave('statements', statements);
+  // Also try Electron file API if available (bonus backup)
+  if(window.landlordAPI && window.landlordAPI.dataSave){
+    try { await window.landlordAPI.dataSave({ transactions, accounts, properties, statements }); } catch(e) {}
+  }
+}
+
+// IndexedDB helpers — no size limit, works in Electron renderer
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const req=indexedDB.open('LandlordBooks',1);
+    req.onupgradeneeded=e=>{ e.target.result.createObjectStore('kv'); };
+    req.onsuccess=e=>res(e.target.result);
+    req.onerror=e=>rej(e.target.error);
+  });
+}
+async function idbSave(key,val){
+  const db=await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction('kv','readwrite');
+    tx.objectStore('kv').put(val,key);
+    tx.oncomplete=()=>res();
+    tx.onerror=e=>rej(e.target.error);
+  });
+}
+async function idbLoad(key){
+  const db=await idbOpen();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction('kv','readonly');
+    const req=tx.objectStore('kv').get(key);
+    req.onsuccess=e=>res(e.target.result);
+    req.onerror=e=>rej(e.target.error);
+  });
+}
+
+// Load saved data on startup — IndexedDB first, then Electron file, then localStorage
+async function loadFromFile(){
+  let saved=null;
+  try { saved = await idbLoad('transactions'); } catch(e){ console.log('IndexedDB load error:', e); }
+  let fileData=null;
+  if(window.landlordAPI && window.landlordAPI.dataLoad){
+    try { fileData = await window.landlordAPI.dataLoad(); } catch(e){}
+  }
+  const idbCount = saved ? saved.length : 0;
+  const fileCount = fileData && fileData.transactions ? fileData.transactions.length : 0;
+  // Use whichever saved copy is larger
+  // The data file next to the app is the main copy (every save writes it); the internal database is the backup
+  if(idbCount > 0 && idbCount > fileCount){
+    transactions = saved;
+    try {
+      const accts = await idbLoad('accounts');
+      const props = await idbLoad('properties');
+      if(accts && accts.length) accounts = accts;
+      if(props && props.length) properties = props;
+      const sts = await idbLoad('statements'); if(sts) statements = sts;
+    } catch(e){}
+    renderDashboard();
+    toast(`Loaded ${transactions.length} transactions ✓`);
+    return;
+  }
+
+  // Otherwise load the data file next to the app
+  if(fileCount > 0){
+    try {
+      const d = fileData;
+      if(d.transactions && d.transactions.length > 0){
+        transactions = d.transactions;
+        if(d.accounts && d.accounts.length > 0) accounts = d.accounts;
+        if(d.properties && d.properties.length > 0) properties = d.properties;
+        if(Array.isArray(d.statements)) statements = d.statements;
+        // Migrate to IndexedDB for next time
+        await idbSave('transactions', transactions);
+        await idbSave('accounts', accounts);
+        await idbSave('properties', properties);
+        renderDashboard();
+        toast(`Loaded ${transactions.length} transactions ✓`);
+      }
+    } catch(e){}
+  }
+}
 
 // ═══════════════════════════════════════════════════
 //  ATLAS MANAGEMENT REALTY CORP — REAL ACCOUNTS
@@ -752,7 +820,7 @@ function renderPage(p){
   if(p==='dashboard') renderDashboard();
   if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
   if(p==='accounts') renderAccounts();
-  if(p==='reconcile') populateReconcileAccount();
+  if(p==='reconcile'){ renderRecHistory(); try{ populateReconcileAccount(); }catch(e){} }
   if(p==='trialbalance') { populateTBYears(); renderTrialBalance(); }
   if(p==='pl') { populatePLYears(); renderPL(); }
   if(p==='balance') renderBalance();
@@ -824,6 +892,10 @@ function populateLedgerFilters(){
   pf.innerHTML='<option value="">All Properties</option>'+properties.map(p=>`<option value="${p}">${p}</option>`).join('');
 }
 
+let ledgerPage=0;
+const LEDGER_PAGE_SIZE=100;
+let ledgerFiltered=[];
+
 function renderLedger(){
   const q=(document.getElementById('ledger-search').value||'').toLowerCase();
   const af=document.getElementById('ledger-acct-filter').value;
@@ -832,8 +904,25 @@ function renderLedger(){
   if(q) list=list.filter(t=>t.desc.toLowerCase().includes(q)||(t.ref||'').toLowerCase().includes(q)||(t.property||'').toLowerCase().includes(q));
   if(af) list=list.filter(t=>t.account===af);
   if(pf) list=list.filter(t=>t.property===pf);
+  ledgerFiltered=list;
+  ledgerPage=0;
+  renderLedgerPage();
+  const totalIn=list.filter(t=>t.type==='credit').reduce((s,t)=>s+t.amount,0);
+  const totalOut=list.filter(t=>t.type==='debit').reduce((s,t)=>s+t.amount,0);
+  document.getElementById('ledger-summary').textContent=`${list.length} transactions · Credits: ${fmt(totalIn)} · Debits: ${fmt(totalOut)}`;
+}
+
+function renderLedgerPage(){
+  const list=ledgerFiltered;
+  const start=ledgerPage*LEDGER_PAGE_SIZE;
+  const page=list.slice(start, start+LEDGER_PAGE_SIZE);
+  // compute running balance up to this page start
   let runBal=0;
-  const rows=list.map(t=>{
+  for(let i=0;i<start;i++){
+    const t=list[i];
+    if(t.type==='credit') runBal+=t.amount; else runBal-=t.amount;
+  }
+  const rows=page.map(t=>{
     if(t.type==='credit') runBal+=t.amount; else runBal-=t.amount;
     return `<tr>
       <td>${t.date}</td>
@@ -848,10 +937,27 @@ function renderLedger(){
     </tr>`;
   });
   document.querySelector('#ledger-table tbody').innerHTML=rows.join('')||'<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px">No transactions found.</td></tr>';
-  const totalIn=list.filter(t=>t.type==='credit').reduce((s,t)=>s+t.amount,0);
-  const totalOut=list.filter(t=>t.type==='debit').reduce((s,t)=>s+t.amount,0);
-  document.getElementById('ledger-summary').textContent=`${list.length} transactions · Credits: ${fmt(totalIn)} · Debits: ${fmt(totalOut)}`;
+  // pagination controls
+  const totalPages=Math.ceil(list.length/LEDGER_PAGE_SIZE);
+  let pgHtml='';
+  if(totalPages>1){
+    pgHtml=`<div style="display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--border);font-size:13px">
+      <button class="btn btn-secondary btn-sm" onclick="ledgerPage=Math.max(0,ledgerPage-1);renderLedgerPage()" ${ledgerPage===0?'disabled':''}>← Prev</button>
+      <span class="text-muted">Page ${ledgerPage+1} of ${totalPages} · showing rows ${start+1}–${Math.min(start+LEDGER_PAGE_SIZE,list.length)} of ${list.length}</span>
+      <button class="btn btn-secondary btn-sm" onclick="ledgerPage=Math.min(totalPages-1,ledgerPage+1);renderLedgerPage()" ${ledgerPage>=totalPages-1?'disabled':''}>Next →</button>
+    </div>`;
+  }
+  const existing=document.getElementById('ledger-pagination');
+  if(existing) existing.remove();
+  if(pgHtml){
+    const div=document.createElement('div');
+    div.id='ledger-pagination';
+    div.innerHTML=pgHtml;
+    document.querySelector('#ledger-table').after(div);
+  }
 }
+
+function renderAll(){ renderDashboard(); }
 
 function deleteTxn(id){
   transactions=transactions.filter(t=>t.id!==id);
@@ -947,6 +1053,7 @@ function saveProp(){
 // ═══════════════════════════════════════════════════
 function populateReconcileAccount(){
   const sel=document.getElementById('rec-account');
+  if(!sel) return;
   const bankAccts=accounts.filter(a=>a.type==='asset'&&(a.name.toLowerCase().includes('bank')||a.name.toLowerCase().includes('check')||a.name.toLowerCase().includes('cash')||a.name.toLowerCase().includes('alma')));
   sel.innerHTML='<option value="">Select bank account…</option>'+bankAccts.map(a=>`<option value="${a.id}">${a.name}</option>`).join('');
   // Default to December for year-end reconciliation
@@ -1203,13 +1310,9 @@ function parseCSVLine(line){
   return cols;
 }
 
-function handleCSV(input){
-  const f=input.files[0]; if(!f) return;
-  const reader=new FileReader();
-  reader.onload=e=>{
-    const raw=e.target.result;
+function parseTransactionsCSV(raw){
     const lines=raw.split('\n').map(l=>l.trim()).filter(l=>l);
-    if(lines.length<2){ alert('CSV appears empty.'); return; }
+    if(lines.length<2){ alert('CSV appears empty.'); return null; }
 
     // Detect QuickBooks General Ledger format:
     // QB GL has "Type","Date","Num","Name","Memo","Split","Debit","Credit","Balance" as column headers
@@ -1371,7 +1474,7 @@ function handleCSV(input){
           i++;
         }
       }
-      if(!rows.length){ alert('No transactions found. Make sure you exported the Journal report with dates set to All.'); return; }
+      if(!rows.length){ alert('No transactions found. Make sure you exported the Journal report with dates set to All.'); return null; }
       importRows=rows;
     } else {
       // Standard bank CSV format
@@ -1380,7 +1483,7 @@ function handleCSV(input){
       const descIdx=headers.findIndex(h=>h.includes('desc')||h.includes('memo')||h.includes('narr'));
       const amtIdx=headers.findIndex(h=>h.includes('amount')||h.includes('amt'));
       const refIdx=headers.findIndex(h=>h.includes('ref')||h.includes('check')||h.includes('num'));
-      if(dateIdx<0||descIdx<0||amtIdx<0){ alert('Could not find Date, Description, and Amount columns. Check your CSV headers.'); return; }
+      if(dateIdx<0||descIdx<0||amtIdx<0){ alert('Could not find Date, Description, and Amount columns. Check your CSV headers.'); return null; }
       importRows=lines.slice(1).map((line,i)=>{
         const cols=parseCSVLine(line);
         const amt=parseFloat((cols[amtIdx]||'').replace(/,/g,''))||0;
@@ -1388,7 +1491,22 @@ function handleCSV(input){
           type:amt>=0?'credit':'debit', ref:refIdx>=0?(cols[refIdx]||''):'', account:'a1', property:'' };
       }).filter(r=>r.date&&r.desc&&r.amount);
     }
-    renderImportPreview();
+    return importRows;
+}
+
+function handleCSV(input){
+  const f=input.files[0]; if(!f) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const raw=e.target.result;
+    if(!parseTransactionsCSV(raw)) return;
+    // For large files (>100 rows), skip preview and import directly
+    if(importRows.length>100){
+      toast(`Found ${importRows.length} transactions — importing now…`);
+      setTimeout(()=>confirmImport(), 50);
+    } else {
+      renderImportPreview();
+    }
   };
   reader.readAsText(f);
 }
@@ -1415,26 +1533,37 @@ function renderImportPreview(){
     </tr>`).join('');
 }
 
-function confirmImport(){
+function txnKey(t){ return [t.date,(+t.amount).toFixed(2),t.type,(t.desc||'').toLowerCase().trim(),(t.ref&&t.ref!=='CSV')?t.ref:''].join('|'); }
+
+async function confirmImport(){
   const count=importRows.length;
   if(count===0){ toast('Nothing to import'); return; }
-  importRows.forEach(r=>{
-    transactions.push({ id:'t'+Date.now()+Math.random(), date:r.date, ref:r.ref||'CSV', desc:r.desc, account:r.account, property:r.property||'', amount:r.amount, type:r.type, cleared:false });
-  });
-  try{
-    localStorage.setItem(KEYS.txns, JSON.stringify(transactions));
-    const verify = JSON.parse(localStorage.getItem(KEYS.txns)||'[]');
-    if(verify.length !== transactions.length){
-      toast('⚠ Save may have failed — storage full?');
-    } else {
-      persist();
-      clearImport();
-      toast(`${count} transactions imported ✓`);
-    }
+  toast(`Importing ${count} transactions…`);
+  // Drop the 9 built-in sample transactions (ids t1–t9) so real books aren't mixed with demo data
+  transactions=transactions.filter(t=>!/^t\d{1,2}$/.test(t.id));
+  // Add rows in batches to avoid blocking UI
+  const batch=500;
+  // Skip anything already in the books (same date, amount, payee, check #)
+  const have=new Map();
+  transactions.forEach(t=>{ const k=txnKey(t); have.set(k,(have.get(k)||0)+1); });
+  let skipped=0;
+  for(let i=0;i<importRows.length;i++){
+    const r=importRows[i];
+    const k=txnKey(r);
+    if(have.get(k)>0){ have.set(k,have.get(k)-1); skipped++; continue; }
+    transactions.push({ id:'t'+Date.now()+Math.random(), date:r.date, ref:r.ref||'CSV', desc:r.desc, account:r.account, property:r.property||'', amount:r.amount, type:r.type, cleared:false, reconciled:false });
+    if(i>0 && i%batch===0){ await new Promise(res=>setTimeout(res,0)); }
+  }
+  importRows=[];
+  try {
+    await persist();
+    clearImport();
+    toast(`${count-skipped} new transactions saved ✓${skipped?` (${skipped} already in your books, skipped)`:''}`);
+    renderDashboard();
   } catch(e){
     toast('⚠ Error saving: '+e.message);
   }
-  importRows=[];
+  return count-skipped;
 }
 
 function clearImport(){
@@ -1710,111 +1839,101 @@ function handleClearedCSV(input){
   const file=input.files[0]; if(!file) return;
   const reader=new FileReader();
   reader.onload=e=>{
-    const lines=e.target.result.split(/\r?\n/);
-    // Find header row (contains "Clr" or "clr")
-    let hdrIdx=-1, hdr=[];
-    for(let i=0;i<Math.min(lines.length,10);i++){
-      const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim().toLowerCase());
-      if(cols.includes('clr')||cols.includes('num')){hdrIdx=i;hdr=cols;break;}
-    }
-    if(hdrIdx===-1){
-      showClearedResult('error','Could not find Clr column in this file. Make sure you exported with the Clr column checked in QuickBooks.');
-      return;
-    }
-    const iClr=hdr.indexOf('clr');
-    const iNum=hdr.indexOf('num');
-    const iDate=hdr.indexOf('date');
-    const iAmt=hdr.indexOf('amount');
-    const iName=hdr.indexOf('name');
-
-    // Build lookup of cleared entries
-    const updates=[];
-    for(let i=hdrIdx+1;i<lines.length;i++){
-      const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim());
-      if(!cols[iDate]||!cols[iDate].match(/\d/)) continue;
-      const clrVal=(iClr>=0&&cols[iClr]?cols[iClr].toUpperCase():'');
-      const isCleared=(clrVal==='X');
-      const checkNum=(iNum>=0?cols[iNum]:'').replace(/\D/g,'');
-      const rawDate=cols[iDate]||'';
-      const payee=(iName>=0?cols[iName]:'').toLowerCase().trim();
-      // Normalize date M/D/YY → YYYY-MM-DD
-      let normDate='';
-      if(rawDate.match(/\d{1,2}\/\d{1,2}\/\d{2,4}/)){
-        const dp=rawDate.split('/');
-        let mm=dp[0].padStart(2,'0'), dd=dp[1].padStart(2,'0'), yy=dp[2];
-        if(yy.length===2){yy=(parseInt(yy,10)>=50?'19':'20')+yy;}
-        normDate=`${yy}-${mm}-${dd}`;
-      }
-      const rawAmt=parseFloat((cols[iAmt]||'0').replace(/[,$]/g,''))||0;
-      const amt=Math.abs(rawAmt);
-      updates.push({checkNum, normDate, amt, payee, isCleared});
-    }
-
-    // Build lookups for fast matching
-    const clearedDates=new Set(updates.filter(u=>u.isCleared).map(u=>u.normDate));
-    const clearedByCheckNum=new Map();
-    updates.filter(u=>u.isCleared&&u.checkNum).forEach(u=>clearedByCheckNum.set(u.checkNum,u));
-
-    // Diagnostic: show sample of what we have vs what transactions look like
-    const sampleTxn=transactions.find(t=>t.date>='2015-01-01');
-    const sampleUpdate=updates.find(u=>u.isCleared&&u.normDate>='2015-01-01');
-    console.log('SAMPLE TXN:', JSON.stringify(sampleTxn));
-    console.log('SAMPLE UPDATE:', JSON.stringify(sampleUpdate));
-    console.log('Cleared dates sample:', [...clearedDates].slice(0,5));
-    console.log('Txn dates sample:', transactions.slice(0,5).map(t=>t.date));
-
-    // Helper: normalize a stored transaction date to YYYY-MM-DD regardless of format
-    function normTxnDate(d){
-      if(!d) return '';
-      if(/^\d{4}-\d{2}-\d{2}$/.test(d)) return d; // already YYYY-MM-DD
-      if(/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(d)){
-        const dp=d.split('/');
-        let mm=dp[0].padStart(2,'0'), dd2=dp[1].padStart(2,'0'), yy=dp[2];
-        if(yy.length===2){ yy=(parseInt(yy,10)>=50?'19':'20')+yy; }
-        return `${yy}-${mm}-${dd2}`;
-      }
-      return d;
-    }
-
-    // Match transactions: check number, date+amount, or date+payee
-    let updated=0;
-    transactions.forEach(t=>{
-      if(t.cleared) return;
-      const tRef=(t.ref||'').replace(/\D/g,'');
-      const tDesc=(t.desc||'').toLowerCase();
-      const tAmt=t.amount;
-      const tDateNorm=normTxnDate(t.date); // normalize regardless of stored format
-
-      // 1. Match by check number (most reliable)
-      if(tRef && clearedByCheckNum.has(tRef)){
-        t.cleared=true; updated++; return;
-      }
-
-      // 2. Match by normalized date+amount or date+payee
-      if(!clearedDates.has(tDateNorm)) return;
-      const hit=updates.find(u=>{
-        if(!u.isCleared||u.normDate!==tDateNorm) return false;
-        if(Math.abs(u.amt-tAmt)<0.02) return true;
-        // Match by payee name in description
-        if(u.payee && tDesc && tDesc.includes(u.payee)) return true;
-        return false;
-      });
-      if(hit){ t.cleared=true; updated++; }
-    });
-
-    const totalCleared=updates.filter(u=>u.isCleared).length;
-    if(updated===0){
-      // Show diagnostic info to help debug
-      const txnDates=[...new Set(transactions.slice(0,10).map(t=>normTxnDate(t.date)))].join(', ');
-      const clrDates=[...clearedDates].slice(0,5).join(', ');
-      showClearedResult('warn',`Found ${totalCleared} cleared entries but none matched ${transactions.length} ledger transactions.\n\nLedger dates (normalized): ${txnDates}\nCleared CSV dates: ${clrDates}\n\nIf dates don't overlap, please Clear All and re-import the Journal, then try again.`);
-    } else {
+    try {
+      const r=applyClearedHistory(e.target.result);
+      if(r.error){ showClearedResult('error', r.error); input.value=''; return; }
       persist();
-      showClearedResult('ok',`✓ Marked ${updated} of ${totalCleared} cleared checks as reconciled in your ledger.`);
-    }
+      showClearedHistory(r);
+    } catch(err){ showClearedResult('error','Could not read this file: '+err.message); }
     input.value='';
   };
   reader.readAsText(file);
+}
+
+// Reads a QuickBooks report that has a "Clr" column (cleared_checks export),
+// takes only the bank-account sections, and marks matching ledger transactions
+// as cleared + reconciled exactly as QuickBooks had them.
+function applyClearedHistory(text, txns){
+  txns=txns||transactions;
+  const lines=text.split(/\r?\n/);
+  let hdr=null, hdrIdx=-1;
+  for(let i=0;i<Math.min(lines.length,10);i++){
+    const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim().toLowerCase());
+    if(cols.includes('clr')){ hdr=cols; hdrIdx=i; break; }
+  }
+  if(!hdr) return {error:'This file has no "Clr" column. In QuickBooks, export the report with the Clr column turned on.'};
+  const iClr=hdr.indexOf('clr'), iNum=hdr.indexOf('num'), iDate=hdr.indexOf('date'),
+        iAmt=hdr.indexOf('amount'), iName=hdr.indexOf('name');
+  let section='';
+  const all=[];
+  for(let i=hdrIdx+1;i<lines.length;i++){
+    const cols=parseCSVLine(lines[i]).map(c=>c.replace(/"/g,'').trim());
+    if(cols[0] && !/^total/i.test(cols[0])){ section=cols[0]; continue; }
+    const raw=cols[iDate]||'';
+    const m=raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if(!m) continue;
+    let yy=m[3]; if(yy.length===2) yy=(parseInt(yy,10)>=50?'19':'20')+yy;
+    const amt=Math.abs(parseFloat((cols[iAmt]||'0').replace(/[,$]/g,''))||0);
+    all.push({ bank:section, date:`${yy}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`,
+      num:(cols[iNum]||'').trim(), name:(iName>=0?cols[iName]:'')||'', cleared:(cols[iClr]||'').toUpperCase()==='X', amt });
+  }
+  // A real bank account is one where QuickBooks reconciled at least one item
+  // A real bank account: most of its items were reconciled, with real (non-zero) amounts
+  const st={};
+  all.forEach(b=>{ const s=st[b.bank]||(st[b.bank]={n:0,x:0,amt:0}); s.n++; if(b.cleared) s.x++; s.amt+=b.amt; });
+  const recAccts=new Set(Object.keys(st).filter(k=>st[k].amt>0 && st[k].x/st[k].n>=0.5));
+  const bank=all.filter(b=>recAccts.has(b.bank));
+  if(!bank.length) return {error:'No reconciled bank accounts (like ALMA BANK) were found in this file.'};
+
+  // Pool bank lines by date+amount, then pair each ledger transaction with one line
+  const pool=new Map();
+  bank.forEach(b=>{ const k=b.date+'|'+b.amt.toFixed(2); if(!pool.has(k)) pool.set(k,[]); pool.get(k).push(b); });
+  let matched=0, markedCleared=0, markedOpen=0; const notInFile=[];
+  txns.forEach(t=>{
+    const k=t.date+'|'+(+t.amount).toFixed(2);
+    const c=pool.get(k);
+    if(!c||!c.length){ notInFile.push(t); return; }
+    const ref=(t.ref&&t.ref!=='CSV')?String(t.ref).trim():'';
+    let idx=ref?c.findIndex(b=>b.num===ref):-1;
+    if(idx<0){ const d=(t.desc||'').toLowerCase(); idx=c.findIndex(b=>b.name&&d.includes(b.name.toLowerCase().slice(0,6))); }
+    if(idx<0) idx=0;
+    const b=c.splice(idx,1)[0];
+    t.bank=b.bank; matched++;
+    if(b.cleared){ t.cleared=true; t.reconciled=true; markedCleared++; }
+    else { t.cleared=false; t.reconciled=false; markedOpen++; }
+  });
+
+  // Reconciliation history per bank, straight from QuickBooks
+  const banks={};
+  bank.forEach(b=>{
+    const s=banks[b.bank]||(banks[b.bank]={cleared:0,open:[],last:'',first:''});
+    if(b.cleared){ s.cleared++; if(b.date>s.last) s.last=b.date; if(!s.first||b.date<s.first) s.first=b.date; }
+    else if(b.amt>0) s.open.push(b);
+  });
+  return {matched, markedCleared, markedOpen, notInFile, banks, total:txns.length};
+}
+
+function showClearedHistory(r){
+  const el=document.getElementById('cleared-result');
+  el.style.display='block'; el.style.background='var(--surface)'; el.style.color='var(--text)';
+  el.style.border='1px solid var(--border)';
+  const usd=n=>fmt(n);
+  const deposits=r.notInFile.filter(t=>t.type==='credit').length;
+  let h=`<div style="font-weight:700;color:#057a55;margin-bottom:10px">✓ Reconciliation history loaded from QuickBooks</div>
+    <div style="margin-bottom:12px">Matched <strong>${r.matched}</strong> of your ${r.total} transactions:
+    <strong>${r.markedCleared}</strong> marked reconciled, <strong>${r.markedOpen}</strong> never cleared in QuickBooks.</div>
+    <table style="width:100%;font-size:13px;margin-bottom:12px"><thead><tr><th style="text-align:left">Bank</th><th style="text-align:left">Reconciled items</th><th style="text-align:left">First</th><th style="text-align:left">Last reconciled</th><th style="text-align:left">Never cleared</th></tr></thead><tbody>`;
+  Object.entries(r.banks).forEach(([n,s])=>{ h+=`<tr><td><strong>${n}</strong></td><td>${s.cleared}</td><td>${s.first||'—'}</td><td>${s.last||'—'}</td><td>${s.open.length}</td></tr>`; });
+  h+='</tbody></table>';
+  const open=Object.values(r.banks).flatMap(s=>s.open);
+  if(open.length){
+    h+=`<div style="font-weight:600;margin-bottom:6px">Items QuickBooks never cleared (${open.length}) — worth a look:</div>
+      <table style="width:100%;font-size:12.5px;margin-bottom:12px"><tbody>`+
+      open.sort((a,b)=>a.date.localeCompare(b.date)).map(b=>`<tr><td>${b.date}</td><td>${b.bank}</td><td>${b.num||''}</td><td>${b.name||''}</td><td class="amount">${usd(b.amt)}</td></tr>`).join('')+'</tbody></table>';
+  }
+  if(r.notInFile.length){
+    h+=`<div class="text-muted">${r.notInFile.length} of your transactions weren't in this file${deposits?` (${deposits} are deposits — this QuickBooks report only lists checks and payments)`:''}. They're left as they were.</div>`;
+  }
+  el.innerHTML=h;
 }
 
 function showClearedResult(type, msg){
@@ -1908,9 +2027,224 @@ zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag
 zone.addEventListener('dragleave',()=>zone.classList.remove('drag'));
 zone.addEventListener('drop',e=>{
   e.preventDefault(); zone.classList.remove('drag');
-  const f=e.dataTransfer.files[0];
-  if(f){ const inp=document.getElementById('csv-file'); const dt=new DataTransfer(); dt.items.add(f); inp.files=dt.files; handleCSV(inp); }
+  if(e.dataTransfer.files.length) smartImport(e.dataTransfer.files);
 });
+
+
+
+// Always-visible summary of past reconciliations, built from the saved books
+function renderRecHistory(){
+  const el=document.getElementById('rec-history'); if(!el) return;
+  const banks={};
+  transactions.forEach(t=>{
+    if(!t.bank) return;
+    const s=banks[t.bank]||(banks[t.bank]={rec:0,last:'',open:[],months:{}});
+    if(t.reconciled){ s.rec++; if(t.date>s.last) s.last=t.date; const m=t.date.slice(0,7); s.months[m]=(s.months[m]||0)+1; }
+    else s.open.push(t);
+  });
+  const names=Object.keys(banks);
+  if(!names.length && !statements.length){
+    el.innerHTML='<div class="text-muted">No reconciliation history yet. Go to <strong>Import CSV</strong> and drop in your QuickBooks cleared checks file.</div>';
+    return;
+  }
+  const fmtD=d=>{ if(!d) return '—'; const [y,m,dd]=d.split('-'); return `${+m}/${+dd}/${y}`; };
+  const mon=m=>{ const [y,mm]=m.split('-'); return new Date(+y,+mm-1,1).toLocaleString('en-US',{month:'long',year:'numeric'}); };
+  let h=`<div style="display:grid;grid-template-columns:repeat(${Math.min(names.length,3)},1fr);gap:16px;margin-bottom:16px">`;
+  names.sort((a,b)=>banks[b].last.localeCompare(banks[a].last)).forEach(n=>{
+    const s=banks[n]; const lastMonth=s.last.slice(0,7);
+    h+=`<div class="kpi"><div class="kpi-label">${n}</div>
+      <div class="kpi-value" style="font-size:20px">Last reconciled ${fmtD(s.last)}</div>
+      <div class="kpi-sub">${s.rec} items reconciled · ${s.months[lastMonth]||0} in ${mon(lastMonth)} · ${s.open.length} never cleared</div></div>`;
+  });
+  h+='</div>';
+  const open=names.flatMap(n=>banks[n].open.map(t=>({...t,bankName:n}))).sort((a,b)=>b.date.localeCompare(a.date));
+  if(open.length){
+    h+=`<div style="font-weight:600;margin-bottom:8px">Never cleared — worth checking (${open.length})</div>
+      <div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Bank</th><th>Check #</th><th>Payee</th><th style="text-align:right">Amount</th></tr></thead><tbody>`+
+      open.map(t=>`<tr><td>${fmtD(t.date)}</td><td>${t.bankName}</td><td class="text-muted">${t.ref&&t.ref!=='CSV'?t.ref:''}</td><td>${t.desc}</td><td class="amount">${fmt(t.amount)}</td></tr>`).join('')+
+      '</tbody></table></div>';
+  }
+  if(statements.length){
+    h+=`<div style="font-weight:600;margin:16px 0 8px">Bank statements reconciled in LandlordBooks (${statements.length})</div>
+      <div class="tbl-wrap"><table><thead><tr><th>Statement</th><th>Account</th><th style="text-align:right">Ending balance</th><th>Matched</th><th>Not in books</th><th>Reconciled on</th></tr></thead><tbody>`+
+      [...statements].reverse().map(x=>`<tr><td><strong>${statementLabel(x)}</strong></td><td>····${x.account}</td><td class="amount">${fmt(x.endBal)}</td><td>${x.matched} of ${x.items}</td><td>${x.bankOnly.length?`<span style="color:#b45309">${x.bankOnly.length}</span>`:'0'}</td><td class="text-muted">${x.applied}</td></tr>`).join('')+
+      '</tbody></table></div>';
+  }
+  el.innerHTML=h;
+}
+
+// ═══════════════════════════════════════════════════
+//  BANK STATEMENTS (emailed PDF or scan → statement file)
+// ═══════════════════════════════════════════════════
+function parseStatementFile(text){
+  const rows=text.split(/\r?\n/).map(l=>parseCSVLine(l).map(c=>c.replace(/^"|"$/g,'').trim()));
+  const st={items:[]}; let inItems=false;
+  rows.forEach(r=>{
+    if(!r[0]) return;
+    if(inItems){
+      const amt=parseFloat((r[3]||'').replace(/[,$]/g,''));
+      if(/^\d{4}-\d{2}-\d{2}$/.test(r[0]) && !isNaN(amt)) st.items.push({date:r[0],desc:r[1]||'',check:r[2]||'',amount:amt});
+      return;
+    }
+    const k=r[0].toLowerCase();
+    if(k==='date'){ inItems=true; return; }
+    if(k==='company') st.company=r[1]; if(k==='account') st.account=r[1];
+    if(k==='period start') st.start=r[1]; if(k==='period end') st.end=r[1];
+    if(k==='beginning balance') st.begin=parseFloat(r[1]); if(k==='ending balance') st.endBal=parseFloat(r[1]);
+  });
+  const net=st.items.reduce((a,i)=>a+i.amount,0);
+  st.balances = Math.abs((st.begin||0)+net-(st.endBal||0))<0.005;
+  return st;
+}
+const dayDiff=(a,b)=>Math.round((new Date(a)-new Date(b))/86400000);
+function matchStatement(st, txns){
+  const used=new Set(); const matches=[]; let pending=[];
+  const pool=t=>!used.has(t);
+  const bankChecks=new Set(st.items.filter(i=>i.check).map(i=>i.check));
+  const near=(it,t,lo,hi)=>{ const d=dayDiff(it.date,t.date); return d<=hi&&d>=lo; };
+  const pick=(it,c)=>{ c.sort((a,b)=>Math.abs(dayDiff(it.date,a.date))-Math.abs(dayDiff(it.date,b.date))); return c[0]; };
+  const typeOf=it=>it.amount<0?'debit':'credit';
+  // 1) Same check number and amount (date can be off — checks get entered late)
+  st.items.forEach(it=>{
+    const t=it.check&&pick(it,txns.filter(t=>pool(t)&&String(t.ref||'')===it.check&&t.type===typeOf(it)&&Math.abs(t.amount-Math.abs(it.amount))<0.005&&near(it,t,-150,150)));
+    if(t){ used.add(t); matches.push({it,t,already:!!t.reconciled}); } else pending.push(it);
+  });
+  // 2) Same amount, close date. For checks, prefer entries with no number, then any number not on this statement
+  const left=[];
+  pending.forEach(it=>{
+    let c=txns.filter(t=>pool(t)&&t.type===typeOf(it)&&Math.abs(t.amount-Math.abs(it.amount))<0.005&&near(it,t,-10,120));
+    if(it.check){ const noRef=c.filter(t=>!t.ref||t.ref==='CSV'); const otherRef=c.filter(t=>t.ref&&t.ref!=='CSV'); c=noRef.length?noRef:otherRef; }
+    const t=pick(it,c);
+    if(t){ used.add(t); const note=(it.check&&t.ref&&t.ref!=='CSV'&&t.ref!==it.check)?`Check # differs — bank says ${it.check}, your books say ${t.ref}`:''; matches.push({it,t,already:!!t.reconciled,note}); }
+    else left.push(it);
+  });
+  // 3) Several bank items on one day that add up to one entry in the books (e.g. two $35 fees booked as $70)
+  const bankOnly=[]; const groups={};
+  left.forEach(it=>{ const k=it.date+'|'+typeOf(it)+'|'+(it.desc||'').split('—')[0].trim(); (groups[k]=groups[k]||[]).push(it); });
+  Object.values(groups).forEach(g=>{
+    if(g.length>1){
+      const sum=Math.abs(g.reduce((a,i)=>a+i.amount,0));
+      const t=pick(g[0],txns.filter(t=>pool(t)&&t.type===typeOf(g[0])&&Math.abs(t.amount-sum)<0.005&&near(g[0],t,-10,120)));
+      if(t){ used.add(t); g.forEach(it=>matches.push({it,t,already:!!t.reconciled,note:`${g.length} bank items together = one entry of ${fmt(sum)}`})); return; }
+    }
+    bankOnly.push(...g);
+  });
+  const outstanding=txns.filter(t=>!used.has(t)&&!t.reconciled&&t.date<=st.end&&dayDiff(st.end,t.date)<=120&&(!t.bank||/alma/i.test(t.bank)));
+  return {matches,bankOnly,outstanding};
+}
+function statementLabel(st){ const d=new Date(st.end+'T12:00:00'); return d.toLocaleString('en-US',{month:'long',year:'numeric'}); }
+function applyStatement(st, txns, record){
+  const r=matchStatement(st, txns);
+  const bankName=(r.matches.find(m=>m.t.bank)||{t:{bank:'ALMA BANK'}}).t.bank;
+  r.matches.forEach(m=>{ m.t.cleared=true; m.t.reconciled=true; m.t.bank=bankName; m.t.stmt=st.end; });
+  if(record){
+    statements=statements.filter(x=>!(x.account===st.account&&x.end===st.end));
+    statements.push({company:st.company,account:st.account,bank:bankName,start:st.start,end:st.end,begin:st.begin,endBal:st.endBal,
+      items:st.items.length,matched:r.matches.length,notes:[...new Set(r.matches.filter(m=>m.note).map(m=>m.note))],bankOnly:r.bankOnly.map(i=>({date:i.date,desc:i.desc,amount:i.amount})),applied:new Date().toISOString().slice(0,10)});
+    statements.sort((a,b)=>a.end.localeCompare(b.end));
+  }
+  return {...r, bankName};
+}
+function statementPlanHtml(p){
+  const {st,r}=p; const usd=v=>fmt(Math.abs(v));
+  const fmtD=d=>{const [y,m,dd]=d.split('-'); return `${+m}/${+dd}/${y}`;};
+  let h=`<div><strong>Bank statement — ${st.company||'Alma Bank'} ····${st.account} — ${statementLabel(st)}</strong></div>
+   <div>Beginning ${usd(st.begin)} → Ending ${usd(st.endBal)} ${st.balances?'<span style="color:#057a55">✓ statement adds up</span>':'<span style="color:var(--danger)">⚠ statement does not add up — check it</span>'}</div>
+   <div><strong>${r.matches.length}</strong> of ${st.items.length} bank items matched your books${r.matches.some(m=>m.already)?` (${r.matches.filter(m=>m.already).length} were already reconciled)`:''}.</div>`;
+  const notes=[...new Set(r.matches.filter(m=>m.note).map(m=>m.note))];
+  if(notes.length) h+=`<div style="margin-top:6px;color:#b45309"><strong>Worth a look:</strong></div>`+notes.map(x=>`<div style="padding-left:12px">• ${x}</div>`).join('');
+  if(p.prior) h+=`<div class="text-muted">This statement was already reconciled on ${p.prior.applied}. Applying again just refreshes it.</div>`;
+  if(r.bankOnly.length) h+=`<div style="margin-top:6px;color:#b45309"><strong>In the bank but not in your books (${r.bankOnly.length})</strong> — enter these in your books:</div>`+
+    r.bankOnly.map(i=>`<div style="padding-left:12px">${fmtD(i.date)} · ${i.desc} · ${i.amount<0?'-':'+'}${usd(i.amount)}</div>`).join('');
+  if(r.outstanding.length) h+=`<div style="margin-top:6px"><strong>Outstanding</strong> (in your books, not yet through the bank): `+
+    r.outstanding.slice(0,8).map(t=>`${fmtD(t.date)} ${t.desc} ${usd(t.amount)}`).join(' · ')+(r.outstanding.length>8?` … +${r.outstanding.length-8} more`:'')+`</div>`;
+  return h;
+}
+
+// ═══════════════════════════════════════════════════
+//  SMART IMPORT — one box for every kind of file
+// ═══════════════════════════════════════════════════
+let smartPending=null;
+function readText(f){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=e=>res(e.target.result); r.onerror=rej; r.readAsText(f); }); }
+function detectKind(text){
+  const head=text.split(/\r?\n/).slice(0,10).map(l=>l.toLowerCase());
+  if(head[0]&&head[0].includes('landlordbooks bank statement')) return 'statement';
+  if(head.some(l=>/(^|,)"?clr"?(,|$)/.test(l))) return 'cleared';
+  return 'transactions';
+}
+async function smartImport(fileList){
+  const files=[...fileList]; if(!files.length) return;
+  const items=[];
+  for(const f of files){ const text=await readText(f); items.push({name:f.name,text,kind:detectKind(text)}); }
+  const order={transactions:0,cleared:1,statement:2};
+  items.sort((a,b)=>order[a.kind]-order[b.kind]); // transactions first, then reconciliation, then statements
+  // Dry run on a copy so nothing changes until Paul clicks Apply
+  let preview=JSON.parse(JSON.stringify(transactions));
+  const plan=[];
+  for(const it of items){
+    if(it.kind==='transactions'){
+      const saveRows=importRows;
+      const rows=parseTransactionsCSV(it.text); importRows=saveRows;
+      if(!rows){ plan.push({...it,error:'Could not read transactions from this file.'}); continue; }
+      const real=preview.filter(t=>!/^t\d{1,2}$/.test(t.id));
+      const have=new Map(); real.forEach(t=>{const k=txnKey(t); have.set(k,(have.get(k)||0)+1);});
+      let fresh=[], dup=0;
+      rows.forEach(r=>{ const k=txnKey(r); if(have.get(k)>0){have.set(k,have.get(k)-1);dup++;} else fresh.push(r); });
+      preview=real.concat(fresh.map(r=>({...r,cleared:false,reconciled:false})));
+      plan.push({...it,rows,fresh:fresh.length,dup,
+        span:rows.length?`${rows.reduce((m,r)=>r.date<m?r.date:m,rows[0].date)} to ${rows.reduce((m,r)=>r.date>m?r.date:m,rows[0].date)}`:''});
+    } else if(it.kind==='statement'){
+      const st=parseStatementFile(it.text);
+      if(!st.end||!st.items.length){ plan.push({...it,error:'Could not read this statement file.'}); continue; }
+      const prior=statements.find(x=>x.account===st.account&&x.end===st.end);
+      const r=applyStatement(st, preview, false);
+      plan.push({...it,st,r,prior,changed:r.matches.filter(m=>!m.already).length+(prior?0:1)});
+    } else {
+      const before=new Map(preview.map(t=>[t,!!t.reconciled]));
+      const r=applyClearedHistory(it.text, preview);
+      if(r.error){ plan.push({...it,error:r.error}); continue; }
+      let changed=0; preview.forEach(t=>{ if(before.has(t)&&before.get(t)!==!!t.reconciled) changed++; });
+      plan.push({...it,res:r,changed});
+    }
+  }
+  smartPending=items;
+  const el=document.getElementById('smart-plan'); el.style.display='block';
+  document.getElementById('cleared-result').style.display='none';
+  const anyChange=plan.some(p=>!p.error&&((p.fresh||0)>0||(p.changed||0)>0));
+  el.innerHTML=`<div style="border:1px solid var(--border);border-radius:var(--radius);padding:16px;background:var(--surface2)">
+    <div style="font-weight:700;margin-bottom:10px">Here's what will happen — nothing is saved yet</div>
+    ${plan.map(p=>`<div style="padding:10px 0;border-top:1px solid var(--border)">
+      <div style="font-weight:600">📄 ${p.name}</div>
+      ${p.error?`<div style="color:var(--danger)">⚠ ${p.error}</div>`:
+       p.kind==='statement'?statementPlanHtml(p):
+       p.kind==='transactions'?`<div>QuickBooks / bank transactions${p.span?` (${p.span})`:''}: <strong>${p.fresh}</strong> new will be added, <strong>${p.dup}</strong> already in your books will be skipped.</div>`:
+       `<div>Reconciliation history: <strong>${p.res.markedCleared}</strong> transactions marked reconciled as in QuickBooks (<strong>${p.changed}</strong> of them change now), <strong>${p.res.markedOpen}</strong> never cleared.</div>`}
+    </div>`).join('')}
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px">
+      <button class="btn btn-secondary" onclick="smartPending=null;document.getElementById('smart-plan').style.display='none'">Cancel</button>
+      <button class="btn btn-primary" ${anyChange?'':'disabled'} onclick="applySmartImport()">${anyChange?'✓ Apply these changes':'Nothing new to add'}</button>
+    </div></div>`;
+}
+async function applySmartImport(){
+  const items=smartPending; if(!items) return; smartPending=null;
+  document.getElementById('smart-plan').style.display='none';
+  let last=null, added=0; const stmtDone=[];
+  for(const it of items){
+    if(it.kind==='transactions'){
+      if(!parseTransactionsCSV(it.text)) continue;
+      added+=(await confirmImport())||0;
+    } else if(it.kind==='statement'){
+      const st=parseStatementFile(it.text); applyStatement(st, transactions, true); stmtDone.push(statementLabel(st));
+    } else {
+      const r=applyClearedHistory(it.text); if(!r.error){ last=r; }
+    }
+  }
+  await persist();
+  renderDashboard();
+  if(last) showClearedHistory(last);
+  toast(`Done ✓ ${added?added+' new transactions added. ':''}${last?'Reconciliation updated. ':''}${stmtDone.length?stmtDone.join(', ')+' reconciled.':''}`);
+  if(stmtDone.length){ document.querySelector('[data-page=reconcile]').click(); }
+}
 
 // ═══════════════════════════════════════════════════
 //  TOAST
@@ -1922,6 +2256,8 @@ function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg
 // ═══════════════════════════════════════════════════
 renderDashboard();
 renderHeaderActions('dashboard');
+// Load file-based data after render (replaces sample data if real data exists)
+loadFromFile();
 </script>
 </body>
 </html>
