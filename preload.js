@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('landlordAPI', {
   checkUpdate: () => ipcRenderer.invoke('check-update'),
-  dataLoad:    () => ipcRenderer.invoke('data-load'),
-  dataSave:    (data) => ipcRenderer.invoke('data-save', data)
+  dataLoad:    (id) => ipcRenderer.invoke('data-load', id),
+  dataSave:    (data, id) => ipcRenderer.invoke('data-save', data, id),
+  coList:      () => ipcRenderer.invoke('co-list'),
+  coSaveList:  (list) => ipcRenderer.invoke('co-save-list', list)
 })

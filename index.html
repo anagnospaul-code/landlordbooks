@@ -130,7 +130,8 @@
 
 <nav id="sidebar">
   <div class="logo">Landlord<span>Books</span>
-    <div class="logo-sub">Atlas Management Realty Corp</div>
+    <div class="logo-sub co-name">Atlas Management Realty Corp</div>
+    <div style="margin-top:10px;display:none"><select id="co-switch" onchange="switchCompany(this.value)" title="Switch company" style="width:100%;padding:6px 8px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:12.5px;background:var(--surface);color:var(--text)"></select></div>
   </div>
   <nav>
     <div class="nav-group">
@@ -249,7 +250,7 @@
       </div>
       <div class="card">
         <div class="card-header">
-          Chart of Accounts — Atlas Management Realty Corp
+          <span>Chart of Accounts — <span class="co-name">Atlas Management Realty Corp</span></span>
           <button class="btn btn-primary btn-sm" onclick="openAddAccount()">+ Add Account</button>
         </div>
         <div class="tbl-wrap">
@@ -359,7 +360,7 @@
       </div>
       <div class="card">
         <div class="card-header">
-          Trial Balance — Atlas Management Realty Corp
+          <span>Trial Balance — <span class="co-name">Atlas Management Realty Corp</span></span>
           <div style="font-size:12px;color:var(--text-muted);font-weight:400" id="tb-period-label"></div>
         </div>
         <div class="tbl-wrap">
@@ -378,7 +379,7 @@
         <button class="btn btn-secondary btn-sm" onclick="exportReport('pl')">⬇ Export CSV</button>
       </div>
       <div class="card">
-        <div class="card-header">Profit & Loss Statement — Atlas Management Realty Corp</div>
+        <div class="card-header"><span>Profit & Loss Statement — <span class="co-name">Atlas Management Realty Corp</span></span></div>
         <div class="card-body" id="pl-body"></div>
       </div>
     </div>
@@ -389,7 +390,7 @@
         <button class="btn btn-secondary btn-sm" onclick="exportReport('balance')">⬇ Export CSV</button>
       </div>
       <div class="card">
-        <div class="card-header">Balance Sheet — Atlas Management Realty Corp</div>
+        <div class="card-header"><span>Balance Sheet — <span class="co-name">Atlas Management Realty Corp</span></span></div>
         <div class="card-body" id="balance-body"></div>
       </div>
     </div>
@@ -524,6 +525,20 @@
   </div>
 </div>
 
+<!-- ADD COMPANY MODAL -->
+<div class="modal-bg" id="co-modal" style="display:none">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">Add a company<button class="close-btn" onclick="document.getElementById('co-modal').style.display='none'">×</button></div>
+    <div class="modal-body" onkeydown="if(event.key==='Enter'){event.preventDefault();createCompany();}">
+      <div class="form-group"><label>Company name (as it should appear on reports)</label><input type="text" id="co-new-name" placeholder="e.g. 6319 Austin Street LLC"></div>
+      <div class="text-muted text-sm" style="line-height:1.6">It gets its own separate books. Next you'll drop in that company's QuickBooks files:
+        the <strong>Journal</strong> report (dates: All) and the <strong>cleared checks</strong> report, both saved as CSV.
+        Its accounts come in exactly as they are in QuickBooks.</div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="document.getElementById('co-modal').style.display='none'">Cancel</button><button class="btn btn-primary" onclick="createCompany()">Add company</button></div>
+  </div>
+</div>
+
 <!-- ADD ACCOUNT MODAL -->
 <div class="modal-bg" id="acct-modal" style="display:none">
   <div class="modal">
@@ -600,20 +615,23 @@ let transactions = lsLoad(KEYS.txns) || seedTxns();
 let accounts     = lsLoad(KEYS.accounts) || seedAccounts();
 let properties   = lsLoad(KEYS.properties) || ['Atlas Management — All Properties'];
 let statements   = []; // bank statements reconciled in LandlordBooks
+// ── Companies: Atlas keeps its own file; each other company has its own book ──
+let companies=[{id:'atlas',name:'Atlas Management Realty Corp'}];
+let currentCo=(()=>{ try{ return localStorage.getItem('lb-current-co')||'atlas'; }catch(e){ return 'atlas'; } })();
+const multiCo=()=>!!(window.landlordAPI&&window.landlordAPI.coList);
+function coName(){ const c=companies.find(x=>x.id===currentCo); return c?c.name:'Atlas Management Realty Corp'; }
+function coTag(){ return currentCo==='atlas'?'AtlasMgmt':coName().replace(/[^A-Za-z0-9]+/g,' ').trim().split(' ').slice(0,3).join(''); }
+const idbKey=k=>currentCo==='atlas'?k:currentCo+':'+k;
 
 // Save — tries Electron file API first, falls back to IndexedDB (no size limit)
 async function persist(){
-  // Always save accounts/properties to localStorage (small)
-  lsSave(KEYS.accounts, accounts);
-  lsSave(KEYS.properties, properties);
-  // Save everything to IndexedDB (no 5MB limit, works in Electron)
-  await idbSave('transactions', transactions);
-  await idbSave('accounts', accounts);
-  await idbSave('properties', properties);
-  await idbSave('statements', statements);
-  // Also try Electron file API if available (bonus backup)
+  if(currentCo==='atlas'){ lsSave(KEYS.accounts, accounts); lsSave(KEYS.properties, properties); }
+  await idbSave(idbKey('transactions'), transactions);
+  await idbSave(idbKey('accounts'), accounts);
+  await idbSave(idbKey('properties'), properties);
+  await idbSave(idbKey('statements'), statements);
   if(window.landlordAPI && window.landlordAPI.dataSave){
-    try { await window.landlordAPI.dataSave({ transactions, accounts, properties, statements }); } catch(e) {}
+    try { await window.landlordAPI.dataSave({ company:coName(), transactions, accounts, properties, statements }, currentCo); } catch(e) {}
   }
 }
 
@@ -647,48 +665,79 @@ async function idbLoad(key){
 
 // Load saved data on startup — IndexedDB first, then Electron file, then localStorage
 async function loadFromFile(){
+  if(multiCo()){
+    try{ const l=await window.landlordAPI.coList(); if(Array.isArray(l)&&l.length){ companies=l; if(!companies.some(c=>c.id==='atlas')) companies.unshift({id:'atlas',name:'Atlas Management Realty Corp'}); } }catch(e){}
+  } else currentCo='atlas';
+  if(!companies.some(c=>c.id===currentCo)) currentCo='atlas';
+  if(currentCo!=='atlas'){ transactions=[]; accounts=[]; properties=[]; statements=[]; }
   let saved=null;
-  try { saved = await idbLoad('transactions'); } catch(e){ console.log('IndexedDB load error:', e); }
+  try { saved = await idbLoad(idbKey('transactions')); } catch(e){ console.log('IndexedDB load error:', e); }
   let fileData=null;
   if(window.landlordAPI && window.landlordAPI.dataLoad){
-    try { fileData = await window.landlordAPI.dataLoad(); } catch(e){}
+    try { fileData = await window.landlordAPI.dataLoad(currentCo); } catch(e){}
   }
   const idbCount = saved ? saved.length : 0;
   const fileCount = fileData && fileData.transactions ? fileData.transactions.length : 0;
-  // Use whichever saved copy is larger
   // The data file next to the app is the main copy (every save writes it); the internal database is the backup
   if(idbCount > 0 && idbCount > fileCount){
     transactions = saved;
     try {
-      const accts = await idbLoad('accounts');
-      const props = await idbLoad('properties');
+      const accts = await idbLoad(idbKey('accounts'));
+      const props = await idbLoad(idbKey('properties'));
       if(accts && accts.length) accounts = accts;
-      if(props && props.length) properties = props;
-      const sts = await idbLoad('statements'); if(sts) statements = sts;
+      if(props) properties = props;
+      const sts = await idbLoad(idbKey('statements')); if(sts) statements = sts;
     } catch(e){}
-    renderDashboard();
-    toast(`Loaded ${transactions.length} transactions ✓`);
-    return;
+  } else if(fileCount > 0 || (fileData && Array.isArray(fileData.accounts) && fileData.accounts.length)){
+    const d = fileData;
+    transactions = d.transactions||[];
+    if(d.accounts && d.accounts.length > 0) accounts = d.accounts;
+    if(Array.isArray(d.properties)) properties = d.properties;
+    if(Array.isArray(d.statements)) statements = d.statements;
+    try{
+      await idbSave(idbKey('transactions'), transactions);
+      await idbSave(idbKey('accounts'), accounts);
+      await idbSave(idbKey('properties'), properties);
+    }catch(e){}
   }
-
-  // Otherwise load the data file next to the app
-  if(fileCount > 0){
-    try {
-      const d = fileData;
-      if(d.transactions && d.transactions.length > 0){
-        transactions = d.transactions;
-        if(d.accounts && d.accounts.length > 0) accounts = d.accounts;
-        if(d.properties && d.properties.length > 0) properties = d.properties;
-        if(Array.isArray(d.statements)) statements = d.statements;
-        // Migrate to IndexedDB for next time
-        await idbSave('transactions', transactions);
-        await idbSave('accounts', accounts);
-        await idbSave('properties', properties);
-        renderDashboard();
-        toast(`Loaded ${transactions.length} transactions ✓`);
-      }
-    } catch(e){}
-  }
+  setCoLabels();
+  renderDashboard();
+  if(transactions.length) toast(`${coName()}: ${transactions.length.toLocaleString()} lines loaded ✓`);
+}
+function setCoLabels(){
+  document.querySelectorAll('.co-name').forEach(el=>el.textContent=coName());
+  document.title='LandlordBooks — '+coName();
+  const sel=document.getElementById('co-switch'); if(!sel) return;
+  sel.parentElement.style.display=multiCo()?'':'none';
+  sel.innerHTML=companies.map(c=>`<option value="${c.id}">${c.name.replace(/</g,'&lt;')}</option>`).join('')+'<option value="__new">➕ Add a company…</option>';
+  sel.value=currentCo;
+}
+async function switchCompany(id){
+  const sel=document.getElementById('co-switch');
+  if(id==='__new'){ sel.value=currentCo; openNewCompany(); return; }
+  if(id===currentCo) return;
+  await persist();
+  currentCo=id; try{ localStorage.setItem('lb-current-co',id); }catch(e){}
+  ledgerOpen=new Set();
+  await loadFromFile();
+  renderPage(currentPage);
+  renderHeaderActions(currentPage);
+}
+function openNewCompany(){ document.getElementById('co-modal').style.display='flex'; document.getElementById('co-new-name').value=''; setTimeout(()=>document.getElementById('co-new-name').focus(),50); }
+async function createCompany(){
+  const name=document.getElementById('co-new-name').value.trim();
+  if(!name){ alert('Type the company name.'); return; }
+  if(companies.some(c=>c.name.toLowerCase()===name.toLowerCase())){ alert('There is already a company with that name.'); return; }
+  const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30)+'-'+Date.now().toString(36);
+  await persist();
+  companies.push({id,name,created:new Date().toISOString().slice(0,10)});
+  try{ await window.landlordAPI.coSaveList(companies); }catch(e){}
+  document.getElementById('co-modal').style.display='none';
+  currentCo=id; try{ localStorage.setItem('lb-current-co',id); }catch(e){}
+  transactions=[]; accounts=[]; properties=[]; statements=[]; ledgerOpen=new Set();
+  await persist(); setCoLabels();
+  document.querySelector('[data-page="import"]').click();
+  toast(`${name} added ✓ — now drop its QuickBooks files in the box`);
 }
 
 // ═══════════════════════════════════════════════════
@@ -1277,7 +1326,7 @@ function exportTrialBalance(mode){
 
   if(mode==='print'){
     const win=window.open('','_blank');
-    win.document.write(`<html><head><title>Trial Balance — Atlas Management Realty Corp</title>
+    win.document.write(`<html><head><title>Trial Balance — ${coName()}</title>
     <style>body{font-family:Arial,sans-serif;font-size:12px;margin:20px}
     h2{font-size:16px;margin-bottom:4px}h3{font-size:13px;color:#666;margin-bottom:16px;font-weight:normal}
     table{width:100%;border-collapse:collapse}
@@ -1288,7 +1337,7 @@ function exportTrialBalance(mode){
     .total-row td{font-weight:700;border-top:2px solid #333;border-bottom:none}
     .status{margin-top:10px;font-size:11px}
     </style></head><body>
-    <h2>Atlas Management Realty Corp</h2>
+    <h2>${coName()}</h2>
     <h3>Trial Balance — ${periodLabel}</h3>
     <table><thead><tr><th>Acct #</th><th>Account Name</th><th>Type</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><td>${r.num}</td><td>${r.name}</td><td>${r.type}</td><td>${r.dr>0?'$'+r.dr.toFixed(2):''}</td><td>${r.cr>0?'$'+r.cr.toFixed(2):''}</td></tr>`).join('')}
@@ -1300,12 +1349,12 @@ function exportTrialBalance(mode){
     return;
   }
 
-  let csv='Atlas Management Realty Corp\n';
+  let csv=coName()+'\n';
   csv+=`Trial Balance — ${periodLabel}\n\n`;
   csv+='Account #,Account Name,Type,Debit,Credit\n';
   rows.forEach(r=>{ csv+=`"${r.num}","${r.name}","${r.type}","${r.dr>0?r.dr.toFixed(2):''}","${r.cr>0?r.cr.toFixed(2):''}"\n`; });
   csv+=`"","TOTALS","","${totalDr.toFixed(2)}","${totalCr.toFixed(2)}"\n`;
-  downloadCSV(csv,`TrialBalance_AtlasMgmt_${periodLabel.replace(' ','_')}.csv`);
+  downloadCSV(csv,`TrialBalance_${coTag()}_${periodLabel.replace(' ','_')}.csv`);
 }
 
 // ═══════════════════════════════════════════════════
@@ -2028,18 +2077,18 @@ function exportReport(type){
   let csv='', filename='';
   if(type==='pl'){
     const yr=document.getElementById('pl-year').value||latestYear(), p=plData(yr);
-    csv='Atlas Management Realty Corp\nProfit & Loss '+yr+'\n\nAccount,Type,Amount\n';
+    csv=coName()+'\nProfit & Loss '+yr+'\n\nAccount,Type,Amount\n';
     p.inc.forEach(r=>csv+=[r.name,'income',r.v.toFixed(2)].map(csvq).join(',')+'\n');
     csv+=['Total Income','',p.ti.toFixed(2)].map(csvq).join(',')+'\n';
     p.exp.forEach(r=>csv+=[r.name,'expense',r.v.toFixed(2)].map(csvq).join(',')+'\n');
     csv+=['Total Expenses','',p.te.toFixed(2)].map(csvq).join(',')+'\n'+['Net Income','',p.noi.toFixed(2)].map(csvq).join(',')+'\n';
-    filename=`PL_AtlasMgmt_${yr}.csv`;
+    filename=`PL_${coTag()}_${yr}.csv`;
   } else if(type==='balance'){
     const b=bsData();
-    csv='Atlas Management Realty Corp\nBalance Sheet\n\nAccount,Section,Balance\n';
+    csv=coName()+'\nBalance Sheet\n\nAccount,Section,Balance\n';
     [['Assets',b.assets],['Liabilities',b.liab],['Equity',b.eq]].forEach(([sec,l])=>l.forEach(r=>csv+=[r.name,sec,r.v.toFixed(2)].map(csvq).join(',')+'\n'));
     csv+=['Total Assets','',b.ta.toFixed(2)].map(csvq).join(',')+'\n'+['Total Liabilities + Equity','',(b.tl+b.te).toFixed(2)].map(csvq).join(',')+'\n';
-    filename='BalanceSheet_AtlasMgmt.csv';
+    filename=`BalanceSheet_${coTag()}.csv`;
   }
   downloadCSV(csv,filename);
 }
@@ -2058,7 +2107,7 @@ function exportAccountant(type){
       g.forEach((t,i)=>{ const d=t.type==='debit'?t.amount:0, c=t.type==='credit'?t.amount:0; dr+=d; cr+=c;
         csv+=[i?'':n, i?'':(t.qbType||''), i?'':isoToUS(t.date), i?'':(t.ref||''), (t.name!=null?t.name:(t.desc||'')), t.memo||'', acctName(t.account), d?d.toFixed(2):'', c?c.toFixed(2):''].map(csvq).join(',')+'\n'; });
       csv+=['','','','','','','',dr.toFixed(2),cr.toFixed(2)].map(csvq).join(',')+'\n'; });
-    filename=`Journal_AtlasMgmt_${tag}.csv`;
+    filename=`Journal_${coTag()}_${tag}.csv`;
   } else if(type==='tb-csv'){
     populateTBYears(); const ty=document.getElementById('tb-year'), tm=document.getElementById('tb-month'), py=ty.value, pm=tm.value;
     ty.value=all?latestYear():yr; tm.value=''; exportTrialBalance('csv'); ty.value=py; tm.value=pm; return;
@@ -2075,7 +2124,7 @@ function exportAccountant(type){
       g.forEach((t,i)=>{ const amt=(t.type==='debit'?1:-1)*t.amount;
         csv+=[i?'SPL':'TRNS','',ty,isoToUS(t.date),clean(acctName(t.account)),clean(t.name!=null?t.name:t.desc),amt.toFixed(2),clean(t.ref),clean(t.memo),t.cleared?'Y':'N'].join('\t')+'\n'; });
       csv+='ENDTRNS\n'; });
-    filename=`QuickBooks_AtlasMgmt_${tag}.IIF`;
+    filename=`QuickBooks_${coTag()}_${tag}.IIF`;
   }
   downloadCSV(csv,filename);
 }
@@ -2239,6 +2288,7 @@ function readText(f){ return new Promise((res,rej)=>{ const r=new FileReader(); 
 function detectKind(text){
   const head=text.split(/\r?\n/).slice(0,10).map(l=>l.toLowerCase());
   if(head[0]&&head[0].includes('landlordbooks bank statement')) return 'statement';
+  if(head.some(l=>/(^|,)"?account"?(,|$)/.test(l)&&/(^|,)"?type"?(,|$)/.test(l)&&!l.includes('debit')&&!/(^|,)"?clr"?(,|$)/.test(l))) return 'accounts';
   if(head.some(l=>/(^|,)"?clr"?(,|$)/.test(l))) return 'cleared';
   return 'transactions';
 }
@@ -2246,7 +2296,7 @@ async function smartImport(fileList){
   const files=[...fileList]; if(!files.length) return;
   const items=[];
   for(const f of files){ const text=await readText(f); items.push({name:f.name,text,kind:detectKind(text)}); }
-  const order={transactions:0,cleared:1,statement:2};
+  const order={transactions:0,accounts:0.5,cleared:1,statement:2};
   items.sort((a,b)=>order[a.kind]-order[b.kind]); // transactions first, then reconciliation, then statements
   // Dry run on a copy so nothing changes until Paul clicks Apply
   let preview=JSON.parse(JSON.stringify(transactions));
@@ -2269,6 +2319,11 @@ async function smartImport(fileList){
       preview=real.concat(fresh.map(r=>({...r,cleared:false,reconciled:false})));
       plan.push({...it,rows,fresh:fresh.length,dup,old,entries:new Set(rows.map(r=>r.txn)).size,
         span:rows.length?`${rows.reduce((m,r)=>r.date<m?r.date:m,rows[0].date)} to ${rows.reduce((m,r)=>r.date>m?r.date:m,rows[0].date)}`:''});
+    } else if(it.kind==='accounts'){
+      const list=parseQBAccountList(it.text);
+      if(!list.length){ plan.push({...it,error:'Could not read the account list in this file.'}); continue; }
+      const r=applyAccountTypes(list,accounts,true);
+      plan.push({...it,acc:list.length,changed:r.changed+r.added,accChanged:r.changed,accAdded:r.added});
     } else if(it.kind==='statement'){
       const st=parseStatementFile(it.text);
       if(!st.end||!st.items.length){ plan.push({...it,error:'Could not read this statement file.'}); continue; }
@@ -2294,6 +2349,7 @@ async function smartImport(fileList){
       <div style="font-weight:600">📄 ${p.name}</div>
       ${p.error?`<div style="color:var(--danger)">⚠ ${p.error}</div>`:
        p.kind==='statement'?statementPlanHtml(p):
+       p.kind==='accounts'?`<div>QuickBooks account list: ${p.acc} accounts. <strong>${p.accChanged}</strong> get their type/number from QuickBooks${p.accAdded?`, <strong>${p.accAdded}</strong> are added`:''}.</div>`:
        p.kind==='transactions'?(p.old?`<div><strong>Your QuickBooks history will be rebuilt with both sides of every entry.</strong> The ${p.old.toLocaleString()} one-sided lines from the earlier import are replaced by ${p.fresh.toLocaleString()} lines (${p.entries.toLocaleString()} entries${p.span?`, ${p.span}`:''}).${p.newAccts?` ${p.newAccts} QuickBooks accounts are added so every account matches QuickBooks.`:''}</div>`:`<div>QuickBooks / bank transactions${p.span?` (${p.span})`:''}: <strong>${p.fresh}</strong> new lines will be added, <strong>${p.dup}</strong> already in your books will be skipped.${p.newAccts?` ${p.newAccts} new accounts.`:''}</div>`):
        `<div>Reconciliation history: <strong>${p.res.markedCleared}</strong> transactions marked reconciled as in QuickBooks (<strong>${p.changed}</strong> of them change now), <strong>${p.res.markedOpen}</strong> never cleared.</div>`}
     </div>`).join('')}
@@ -2310,6 +2366,8 @@ async function applySmartImport(){
     if(it.kind==='transactions'){
       if(!parseTransactionsCSV(it.text)) continue;
       added+=(await confirmImport(!!it.replaceOld))||0;
+    } else if(it.kind==='accounts'){
+      applyAccountTypes(parseQBAccountList(it.text),accounts,false);
     } else if(it.kind==='statement'){
       const st=parseStatementFile(it.text); applyStatement(st, transactions, true); stmtDone.push(statementLabel(st));
     } else {
@@ -2406,6 +2464,26 @@ function parseQBJournal(raw){
   importNewAccts=added;
   return out;
 }
+// QuickBooks "Account Listing" report: the real type and number of every account
+const QB_TYPE={'bank':'asset','accounts receivable':'asset','other current asset':'asset','fixed asset':'asset','other asset':'asset',
+  'accounts payable':'liability','credit card':'liability','other current liability':'liability','long term liability':'liability',
+  'equity':'equity','income':'income','other income':'income','expense':'expense','other expense':'expense','cost of goods sold':'expense'};
+function parseQBAccountList(text){
+  const rows=text.split(/\r?\n/).filter(l=>l.trim()).map(l=>parseCSVLine(l).map(c=>c.replace(/^"|"$/g,'').trim()));
+  const h=rows.findIndex(r=>{const l=r.map(x=>x.toLowerCase()); return l.includes('account')&&l.includes('type');}); if(h<0) return [];
+  const H=rows[h].map(x=>x.toLowerCase()), iA=H.indexOf('account'), iT=H.indexOf('type'), iN=H.findIndex(x=>/^acc(n|ou)?n?t\.? ?#|^number$|^num$/.test(x)), iD=H.indexOf('description');
+  return rows.slice(h+1).map(r=>{ const qt=(r[iT]||'').toLowerCase(); return {name:r[iA]||'',qbType:r[iT]||'',type:QB_TYPE[qt],bank:qt==='bank',num:iN>=0?(r[iN]||''):'',desc:iD>=0?(r[iD]||''):''}; }).filter(r=>r.name&&r.type);
+}
+function applyAccountTypes(list,accts,dry){
+  let changed=0, added=0;
+  list.forEach(r=>{
+    const last=r.name.split(':').pop().trim();
+    let a=accts.find(x=>x.name===r.name)||accts.find(x=>x.name===last);
+    if(!a){ if(!dry){ accts.push({id:'qa'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),num:r.num||'',name:r.name,type:r.type,bank:r.bank,desc:r.desc||'From QuickBooks'}); } added++; return; }
+    if(a.type!==r.type||!!a.bank!==r.bank||(r.num&&a.num!==r.num)){ changed++; if(!dry){ a.type=r.type; a.bank=r.bank; if(r.num) a.num=r.num; } }
+  });
+  return {changed,added};
+}
 function addImportedAccounts(){
   importNewAccts.forEach(a=>{ if(!accounts.some(x=>x.id===a.id||x.name===a.name)) accounts.push(a); });
   accounts.forEach(a=>{ if(/^(checking - citibank|alma bank)$/i.test(a.name)) a.bank=true; });
@@ -2446,7 +2524,7 @@ function exportGeneralLedger(yr,mode){
 h1{text-align:center;font-size:13pt;margin:0}h2{text-align:center;font-size:10pt;font-weight:normal;margin:2px 0 12px}table{width:100%;border-collapse:collapse}
 th{text-align:left;border-bottom:1.5px solid #000;font-size:8.5pt;padding:2px 4px}td{padding:1px 4px;vertical-align:top}.r{text-align:right}
 .acct td{font-weight:bold;padding-top:8px}.tot td{font-weight:bold;border-top:1px solid #000}.tot td.r{border-bottom:2px solid #000}</style></head><body>
-<h1>Atlas Management Realty Corp</h1><h2><b>General Ledger</b><br>${label}</h2>
+<h1>${coName()}</h1><h2><b>General Ledger</b><br>${label}</h2>
 <table><tr><th></th><th>Type</th><th>Date</th><th>Num</th><th>Name</th><th>Memo</th><th>Clr</th><th>Split</th><th class=r>Debit</th><th class=r>Credit</th><th class=r>Balance</th></tr>`;
     g.forEach(x=>{ h+=`<tr class=acct><td colspan=10>${e(x.a.name)}</td><td class=r>${f(x.begin)}</td></tr>`;
       x.rows.forEach(r=>h+=`<tr><td></td><td>${e(r.type)}</td><td>${isoToUS(r.date)}</td><td>${e(r.num)}</td><td>${e(r.name)}</td><td>${e(r.memo)}</td><td>${r.clr}</td><td>${e(r.split)}</td><td class=r>${r.dr?f(r.dr):''}</td><td class=r>${r.cr?f(r.cr):''}</td><td class=r>${f(r.bal)}</td></tr>`);
@@ -2463,7 +2541,7 @@ th{text-align:left;border-bottom:1.5px solid #000;font-size:8.5pt;padding:2px 4p
   });
   const TD=g.reduce((s,x)=>s+x.dr,0), TC=g.reduce((s,x)=>s+x.cr,0);
   csv+=['TOTAL','','','','','','','',TD.toFixed(2),TC.toFixed(2),''].map(csvq).join(',')+'\n';
-  downloadCSV(csv,`GeneralLedger_AtlasMgmt_${tag}.csv`);
+  downloadCSV(csv,`GeneralLedger_${coTag()}_${tag}.csv`);
 }
 
 // ── Reconciliation report, laid out like QuickBooks ──
@@ -2493,7 +2571,7 @@ function openRecReport(bankId,end){
     return `<tr><td colspan=7 class=sec>${title} - ${list.length} items</td></tr>`+list.map(t=>{run+=signed(t);return `<tr><td>${ty(t)}</td><td>${isoToUS(t.date)}</td><td>${t.ref&&t.ref!=='CSV'?t.ref:''}</td><td>${nm(t)}</td><td class=c>${clr?'X':''}</td><td class=r>${f(signed(t))}</td><td class=r>${f(run)}</td></tr>`;}).join('')+
       `<tr class=tot><td colspan=5>Total ${title.replace(/ - .*/,'')}</td><td class=r>${f(r.sum(list))}</td><td class=r>${f(r.sum(list))}</td></tr>`; };
   const endUS=isoToUS(r.end);
-  const head=t=>`<div class=hd><span>LandlordBooks</span><span>${new Date().toLocaleDateString('en-US')}</span></div><h1>Atlas Management Realty Corp</h1><h2><b>${t}</b><br>${r.a.name}, Period Ending ${endUS}</h2>`;
+  const head=t=>`<div class=hd><span>LandlordBooks</span><span>${new Date().toLocaleDateString('en-US')}</span></div><h1>${coName()}</h1><h2><b>${t}</b><br>${r.a.name}, Period Ending ${endUS}</h2>`;
   const html=`<html><head><title>Reconciliation — ${r.a.name} — ${endUS}</title><style>
 @page{size:letter;margin:.6in}body{font:10pt Arial,Helvetica,sans-serif;color:#000;margin:0}
 .hd{display:flex;justify-content:space-between;font-size:8.5pt}h1{text-align:center;font-size:13pt;margin:2px 0}h2{text-align:center;font-size:10pt;font-weight:normal;margin:0 0 14px}

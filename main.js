@@ -9,23 +9,46 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 }
 
-// Backup data file lives next to the app
+// Atlas's books live in landlordbooks-data.json next to the app (as always).
+// Every other company gets its own file in the "Companies" folder, listed in Companies/companies.json.
 const DATA_FILE = path.join(__dirname, 'landlordbooks-data.json')
+const CO_DIR = path.join(__dirname, 'Companies')
+const CO_LIST = path.join(CO_DIR, 'companies.json')
+const safeId = id => String(id || '').replace(/[^a-z0-9_-]/gi, '')
+const fileFor = id => (!id || id === 'atlas') ? DATA_FILE : path.join(CO_DIR, safeId(id) + '.json')
 
-ipcMain.handle('data-load', async () => {
+ipcMain.handle('data-load', async (event, id) => {
   try {
-    if (fs.existsSync(DATA_FILE)) return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))
+    const f = fileFor(id)
+    if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8'))
   } catch (e) {}
   return { transactions: [], accounts: null, properties: null }
 })
 
-ipcMain.handle('data-save', async (event, data) => {
+ipcMain.handle('data-save', async (event, data, id) => {
   try {
-    fs.writeFileSync(DATA_FILE, JSON.stringify(data), 'utf8')
+    const f = fileFor(id)
+    if (f !== DATA_FILE && !fs.existsSync(CO_DIR)) fs.mkdirSync(CO_DIR)
+    // write to a temporary file first, then swap it in, so a crash can never leave half a file
+    fs.writeFileSync(f + '.tmp', JSON.stringify(data), 'utf8')
+    fs.renameSync(f + '.tmp', f)
     return { ok: true }
   } catch (e) {
     return { ok: false, msg: e.message }
   }
+})
+
+ipcMain.handle('co-list', async () => {
+  try { if (fs.existsSync(CO_LIST)) return JSON.parse(fs.readFileSync(CO_LIST, 'utf8')) } catch (e) {}
+  return null
+})
+
+ipcMain.handle('co-save-list', async (event, list) => {
+  try {
+    if (!fs.existsSync(CO_DIR)) fs.mkdirSync(CO_DIR)
+    fs.writeFileSync(CO_LIST, JSON.stringify(list, null, 1), 'utf8')
+    return { ok: true }
+  } catch (e) { return { ok: false, msg: e.message } }
 })
 
 ipcMain.handle('check-update', async () => {
