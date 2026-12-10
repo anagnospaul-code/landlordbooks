@@ -201,6 +201,7 @@
 
     <!-- DASHBOARD -->
     <div class="page active" id="page-dashboard">
+      <div id="dash-alerts"></div>
       <div class="kpi-row" id="kpi-row"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
         <div class="card">
@@ -269,10 +270,17 @@
     <!-- RECONCILIATION -->
     <div class="page" id="page-approve">
       <div class="card">
-        <div class="card-header"><span>From your bank statements — not in your books yet</span>
+        <div class="card-header"><span>Waiting for your approval</span>
           <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" id="approve-all-btn" onclick="approveAllReady()">✓ Approve all that are ready</button></div></div>
+        <div style="padding:12px 20px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface2)">
+          <strong style="font-size:13px">🔁 Repeating bills</strong>
+          <span class="text-muted text-sm">Write up the bills you pay every month (rent, Con Edison, Spectrum…) for</span>
+          <input type="month" id="repeat-month" style="width:auto;padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius-sm)">
+          <button class="btn btn-secondary btn-sm" onclick="writeRepeatingBills(document.getElementById('repeat-month').value,true)">Write them up</button>
+          <span class="text-muted text-sm" id="repeat-note"></span>
+        </div>
         <div class="card-body" style="padding-top:10px">
-          <div class="text-muted text-sm" style="margin-bottom:12px">LandlordBooks wrote these from the bank statement. Check the name and the account, then click <strong>Approve</strong> to put it in your books (already marked as cleared). <strong>Skip</strong> leaves it out.</div>
+          <div class="text-muted text-sm" style="margin-bottom:12px">LandlordBooks wrote these up for you — from your bank statements, and 🔁 from the bills you pay every month. Check the name, the account and the amount, then click <strong>Approve</strong> to put it in your books. <strong>Skip</strong> leaves it out.</div>
           <datalist id="dl-approve-payees"></datalist>
           <div class="tbl-wrap"><table id="approve-table" style="font-size:13px">
             <thead><tr><th>Date</th><th>What the bank says</th><th>Pay to / Received from</th><th>Account</th><th>Check #</th><th style="text-align:right">Amount</th><th></th></tr></thead>
@@ -289,6 +297,7 @@
         <div class="card-body" id="rec-history"></div>
       </div>
 
+      <div id="rec-oldchecks"></div>
       <!-- PRINT A RECONCILIATION REPORT -->
       <div class="card mb-24">
         <div class="card-header">Reconciliation Report (like QuickBooks)</div>
@@ -495,6 +504,10 @@
             </div>
           </div>
         </div>
+      </div>
+      <div class="card" style="margin-top:20px">
+        <div class="card-header">🛟 Backups</div>
+        <div class="card-body" id="backup-box"><div class="text-muted text-sm">Backups need the newest LandlordBooks — close it and open it again.</div></div>
       </div>
     </div>
 
@@ -721,7 +734,9 @@ async function loadFromFile(){
       await idbSave(idbKey('properties'), properties);
     }catch(e){}
   }
-  setCoLabels(); updateApproveCount();
+  setCoLabels();
+  try{ const cur=new Date().toISOString().slice(0,7); if(transactions.some(t=>dayDiff(new Date().toISOString().slice(0,10),t.date)<=45)) await writeRepeatingBills(cur,false); }catch(e){}
+  updateApproveCount();
   renderDashboard();
   if(transactions.length) toast(`${coName()}: ${transactions.length.toLocaleString()} lines loaded ✓`);
 }
@@ -903,11 +918,12 @@ document.querySelectorAll('.nav-item').forEach(el=>{
 
 function renderPage(p){
   if(p==='import') renderImportChecklist();
-  if(p==='approve') renderApprove();
+  if(p==='approve'){ const rm=document.getElementById('repeat-month'); if(rm&&!rm.value) rm.value=new Date().toISOString().slice(0,7); renderApprove(); }
+  if(p==='export') renderBackupBox();
   if(p==='dashboard') renderDashboard();
   if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
   if(p==='accounts') renderAccounts();
-  if(p==='reconcile'){ renderRecHistory(); try{ populateReconcileAccount(); }catch(e){}
+  if(p==='reconcile'){ renderOldChecks('rec-oldchecks'); renderRecHistory(); try{ populateReconcileAccount(); }catch(e){}
     const rb=document.getElementById('rr-bank'); if(rb){ const cur=rb.value; rb.innerHTML=accounts.filter(a=>isBankAcct(a)).map(a=>`<option value="${a.id}">${a.name}</option>`).join(''); if(cur) rb.value=cur; else { const al=accounts.find(a=>a.name==='ALMA BANK'); if(al) rb.value=al.id; } }
     const ry=document.getElementById('rr-year'); if(ry&&!ry.value) ry.value=latestYear(); }
   if(p==='export'){ const ey=document.getElementById('exp-year'); if(ey){ const cur=ey.value; const ys=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
@@ -935,6 +951,7 @@ function acctById(id){ return accounts.find(x=>x.id===id)||{type:'',name:''} }
 //  DASHBOARD
 // ═══════════════════════════════════════════════════
 function renderDashboard(){
+  renderOldChecks('dash-alerts');
   const yr=latestYear(), p=plData(yr);
   const banks=accounts.filter(a=>isBankAcct(a)).map(a=>({a,v:natBal(a,transactions.filter(t=>t.account===a.id))}));
   const main=banks.find(b=>b.a.name==='ALMA BANK')||banks[0]||{a:{name:'Bank'},v:0};
@@ -2740,19 +2757,19 @@ function renderApprove(){
   const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   const rows=[...pending].sort((a,b)=>a.date.localeCompare(b.date));
   document.querySelector('#approve-table tbody').innerHTML=rows.map(d=>`<tr data-id="${d.id}">
-    <td style="white-space:nowrap">${isoToUS(d.date)}</td>
-    <td class="text-muted" style="max-width:260px">${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)} · statement ${isoToUS(d.stmt)}</div></td>
+    <td style="white-space:nowrap">${d.kind==='repeat'?`<input type="date" value="${d.date}" style="width:135px" onchange="draftSet('${d.id}','date',this.value)">`:isoToUS(d.date)}</td>
+    <td class="text-muted" style="max-width:260px">${d.kind==='repeat'?`🔁 ${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)}${d.varies?' · <b style="color:#b45309">amount changes — check the bill</b>':''}</div>`:`${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)} · statement ${isoToUS(d.stmt)}</div>`}</td>
     <td><input type="text" list="dl-approve-payees" value="${e(d.name)}" placeholder="${d.out?'Who was paid':'Who paid'}" style="width:100%;min-width:160px" onchange="draftSet('${d.id}','name',this.value)"></td>
     <td><select style="min-width:170px" onchange="draftSet('${d.id}','account',this.value)">${opts(d.account,d.out)}</select></td>
     <td><input type="text" value="${e(d.check)}" style="width:70px" onchange="draftSet('${d.id}','check',this.value)"></td>
-    <td class="amount ${d.out?'debit':'credit'}" style="text-align:right;white-space:nowrap">${d.out?'-':'+'}${fmt(d.amount)}</td>
+    <td class="amount ${d.out?'debit':'credit'}" style="text-align:right;white-space:nowrap">${d.kind==='repeat'?`<input type="number" step="0.01" value="${d.amount.toFixed(2)}" style="width:95px;text-align:right" onchange="draftSet('${d.id}','amount',Math.round(Math.abs(parseFloat(this.value)||0)*100)/100)">`:(d.out?'-':'+')+fmt(d.amount)}</td>
     <td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="approveDraft('${d.id}')">Approve</button> <button class="btn btn-secondary btn-sm" onclick="skipDraft('${d.id}')">Skip</button></td>
   </tr>`).join('')||'<tr><td colspan="7" class="text-muted" style="text-align:center;padding:28px">Nothing waiting. When you drop in a bank statement, anything on it that isn\'t in your books shows up here.</td></tr>';
   const ready=pending.filter(d=>d.account).length, btn=document.getElementById('approve-all-btn');
   btn.textContent=`✓ Approve all that are ready (${ready})`; btn.disabled=!ready;
 }
 function draftSet(id,k,v){
-  const d=pending.find(x=>x.id===id); if(!d) return; d[k]=v.trim?v.trim():v;
+  const d=pending.find(x=>x.id===id); if(!d) return; d[k]=(v&&v.trim)?v.trim():v;
   if(k==='name'&&!d.account){ const p=payeeInfo.get(d.name.toLowerCase()); const a=p&&(d.out?p.outAcct:p.inAcct); if(a){ d.account=a; renderApprove(); } }
   persist(); if(k==='account') renderApprove();
 }
@@ -2760,7 +2777,8 @@ function postDraft(d){
   const tx='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name=d.name||d.bankDesc;
   const base={txn:tx,qbType:d.out?'Check':'Deposit',date:d.date,ref:d.check||'',name,memo:d.name&&d.bankDesc!==d.name?d.bankDesc:'',desc:name,property:'',amount:d.amount};
   transactions.push({...base,id:tx+'-1',account:d.account,type:d.out?'debit':'credit',cleared:false,reconciled:false});
-  transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:true,reconciled:true,stmt:d.stmt});
+  if(d.kind==='repeat') transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:false,reconciled:false});
+  else transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:true,reconciled:true,stmt:d.stmt});
   const st=statements.find(x=>x.end===d.stmt&&(!x.bank||x.bank===acctName(d.bank)));
   if(st){ st.matched=(st.matched||0)+1; st.bankOnly=(st.bankOnly||[]).filter(b=>!(b.date===d.date&&Math.abs(Math.abs(b.amount)-d.amount)<0.005)); }
   pending=pending.filter(x=>x.id!==d.id);
@@ -2768,11 +2786,12 @@ function postDraft(d){
 async function approveDraft(id){
   const d=pending.find(x=>x.id===id); if(!d) return;
   if(!d.account){ alert('Pick the account first (what it was for).'); return; }
+  if(!(d.amount>0)){ alert('Fill in the amount first.'); return; }
   if(!d.bank){ alert('No bank account found for this item.'); return; }
   postDraft(d); await persist(); renderApprove(); toast(`Added ✓ ${d.name||d.bankDesc} ${fmt(d.amount)}`);
 }
 async function approveAllReady(){
-  const ready=pending.filter(d=>d.account&&d.bank); if(!ready.length) return;
+  const ready=pending.filter(d=>d.account&&d.bank&&d.amount>0); if(!ready.length) return;
   if(!confirm(`Add these ${ready.length} entries to your books?\n\n`+ready.slice(0,15).map(d=>`${isoToUS(d.date)}  ${d.name||d.bankDesc}  ${fmt(d.amount)}  → ${acctName(d.account)}`).join('\n')+(ready.length>15?`\n…and ${ready.length-15} more`:''))) return;
   ready.forEach(postDraft); await persist(); renderApprove(); toast(`${ready.length} entries added ✓`);
 }
@@ -2781,6 +2800,84 @@ async function skipDraft(id){
   if(!confirm(`Leave this out of your books?\n\n${isoToUS(d.date)}  ${d.bankDesc}  ${fmt(d.amount)}`)) return;
   pending=pending.filter(x=>x.id!==id); await persist(); renderApprove();
 }
+
+
+// ── Old checks that never cleared the bank ──
+function oldChecks(){
+  const cut=new Date(Date.now()-90*86400000).toISOString().slice(0,10);
+  return transactions.filter(t=>isBankLine(t)&&t.type==='credit'&&!t.cleared&&t.amount>0&&t.date<cut).sort((a,b)=>a.date.localeCompare(b.date));
+}
+function renderOldChecks(elId){
+  const el=document.getElementById(elId); if(!el) return;
+  const list=oldChecks(); if(!list.length){ el.innerHTML=''; return; }
+  const total=list.reduce((s,t)=>s+t.amount,0), e=v=>String(v||'').replace(/</g,'&lt;');
+  el.innerHTML=`<div class="card" style="margin-bottom:20px;border-left:4px solid #d97706">
+    <div class="card-header" style="cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'':'none'">
+      <span>⚠ ${list.length} old check${list.length>1?'s':''} never cleared the bank — ${fmt(total)}</span><span class="text-muted text-sm" style="font-weight:400">click to see them</span></div>
+    <div style="display:none"><div class="card-body" style="padding-top:8px">
+      <div class="text-muted text-sm" style="margin-bottom:8px">These were written more than 90 days ago and the bank never paid them, so your book balance looks ${fmt(total)} lower than what is really in the bank. Usually they get voided or reissued — ask your accountant.</div>
+      <table style="font-size:13px"><thead><tr><th>Date</th><th>Check #</th><th>Paid to</th><th>Bank</th><th style="text-align:right">Amount</th></tr></thead><tbody>
+      ${list.map(t=>`<tr><td>${isoToUS(t.date)}</td><td>${e(t.ref&&t.ref!=='CSV'?t.ref:'')}</td><td>${e(t.name||t.desc)}</td><td class="text-muted">${acctName(t.account)}</td><td style="text-align:right">${fmt(t.amount)}</td></tr>`).join('')}
+      </tbody></table></div></div></div>`;
+}
+
+// ── Repeating bills: paid every month → written up for approval ──
+function repeatingPayees(refMonth){
+  // money paid out from a bank, grouped by payee, in the 6 months before refMonth
+  const [ry,rm]=refMonth.split('-').map(Number), mk=(y,m)=>{ while(m<1){m+=12;y--;} return `${y}-${String(m).padStart(2,'0')}`; };
+  const months=[1,2,3,4,5,6].map(k=>mk(ry,rm-k));
+  const byP=new Map();
+  transactions.forEach(t=>{
+    if(!isBankLine(t)||t.type!=='credit'||!(t.name||'').trim()||!t.txn) return;
+    const m=t.date.slice(0,7); if(!months.includes(m)&&m!==refMonth) return;
+    const o=transactions.find(x=>x.txn===t.txn&&x!==t&&!isBankAcct(x.account)); if(!o) return;
+    const k=t.name.trim().toLowerCase(); if(!byP.has(k)) byP.set(k,[]); byP.get(k).push({t,o});
+  });
+  const out=[];
+  byP.forEach((list,k)=>{
+    const ms=new Set(list.map(x=>x.t.date.slice(0,7)));
+    const inLast4=months.slice(0,4).filter(m=>ms.has(m)).length;
+    if(inLast4<3) return;                                   // paid in at least 3 of the last 4 months
+    if(ms.has(refMonth)) return;                            // already paid this month
+    const per=months.map(m=>list.filter(x=>x.t.date.startsWith(m))).filter(a=>a.length);
+    if(per.some(a=>a.length>1)&&per.filter(a=>a.length>1).length>=per.length/2){ /* paid several times a month: write up each */ }
+    const lastMonth=months.find(m=>ms.has(m)), last=list.filter(x=>x.t.date.startsWith(lastMonth)).sort((a,b)=>a.t.date.localeCompare(b.t.date));
+    const amts=list.map(x=>x.t.amount), varies=Math.max(...amts)-Math.min(...amts)>Math.max(...amts)*0.05;
+    last.forEach(x=>{
+      const day=Math.min(+x.t.date.slice(8,10),+monthEnd(ry,rm).slice(8,10));
+      out.push({name:x.t.name.trim(),account:x.o.account,bank:x.t.account,amount:x.t.amount,date:`${refMonth}-${String(day).padStart(2,'0')}`,varies,
+        lastDate:x.t.date,isCheck:/^\d{3,6}$/.test(String(x.t.ref||'').trim())});
+    });
+  });
+  return out.sort((a,b)=>a.date.localeCompare(b.date));
+}
+async function writeRepeatingBills(refMonth,ask){
+  if(!/^\d{4}-\d{2}$/.test(refMonth||'')){ alert('Pick a month.'); return; }
+  const note=document.getElementById('repeat-note');
+  const found=repeatingPayees(refMonth).filter(r=>!pending.some(d=>d.kind==='repeat'&&d.key===`repeat|${refMonth}|${r.name.toLowerCase()}|${r.date}`));
+  if(!found.length){ if(note) note.textContent=`No repeating bills to write up for ${refMonth} — either they're already in, or there aren't 3 months in a row of them before ${refMonth}.`; return; }
+  if(ask&&!confirm(`Write up ${found.length} repeating bills for ${refMonth}? They go on this list for you to check and approve — nothing goes in your books until you approve.\n\n`+found.map(r=>`${isoToUS(r.date)}  ${r.name}  ${fmt(r.amount)}${r.varies?' (changes)':''}  → ${acctName(r.account)}`).join('\n'))) return;
+  found.forEach(r=>pending.push({id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind:'repeat',key:`repeat|${refMonth}|${r.name.toLowerCase()}|${r.date}`,
+    bank:r.bank,date:r.date,bankDesc:`Repeats monthly — last paid ${fmt(r.amount)} on ${isoToUS(r.lastDate)}${r.isCheck?' by check':''}`,check:'',amount:r.amount,out:true,name:r.name,account:r.account,varies:r.varies}));
+  await persist(); renderApprove(); if(note) note.textContent=`${found.length} written up ✓`;
+}
+
+// ── Backups panel ──
+async function renderBackupBox(){
+  const el=document.getElementById('backup-box'); if(!el||!(window.landlordAPI&&window.landlordAPI.backupInfo)) return;
+  const i=await window.landlordAPI.backupInfo(), l=i.last, when=l?new Date(l.when).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short'}):'never';
+  el.innerHTML=`<div style="font-size:14px;margin-bottom:10px">Last backup: <strong>${when}</strong>${l&&!l.ok?' <span style="color:var(--danger)">— failed: '+(l.error||'')+'</span>':''}</div>
+    <div class="text-muted text-sm" style="line-height:1.7;margin-bottom:12px">LandlordBooks copies the books of <b>every company</b> each time you close it (and once a day), and keeps the newest 30 copies.<br>
+      1️⃣ On this computer: <code>${i.autoDir}</code><br>
+      2️⃣ Second copy: ${i.backupDir?`<code>${i.backupDir}\\LandlordBooks Backups</code>${l&&l.extraError?` <span style="color:var(--danger)">— ${l.extraError}</span>`:''}`:'<b>not set</b> — pick your Google Drive folder or a flash drive, so a broken computer can\'t take your books with it.'}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary btn-sm" onclick="backupNow()">Back up now</button>
+      <button class="btn btn-secondary btn-sm" onclick="chooseBackupDir()">${i.backupDir?'Change second folder…':'Pick second folder (Google Drive / flash drive)…'}</button>
+      ${i.backupDir?'<button class="btn btn-secondary btn-sm" onclick="clearBackupDir()">Stop second copy</button>':''}</div>`;
+}
+async function backupNow(){ await persist(); const r=await window.landlordAPI.backupNow(); toast(r.ok?(r.extraError?'Backed up on this computer ✓ — second copy failed: '+r.extraError:'Backed up ✓'):'Backup failed: '+r.error); renderBackupBox(); }
+async function chooseBackupDir(){ await persist(); const r=await window.landlordAPI.backupChoose(); if(r.ok) toast('Backups will also go to '+r.backupDir+' ✓'); renderBackupBox(); }
+async function clearBackupDir(){ if(!confirm('Stop making the second copy? (Copies already there stay.)')) return; await window.landlordAPI.backupClearExtra(); renderBackupBox(); }
 
 // ── Reconciliation report, laid out like QuickBooks ──
 function recReportData(bankId,end){

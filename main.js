@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog } = require('electron')
 const path = require('path')
 const https = require('https')
 const fs = require('fs')
@@ -143,6 +143,57 @@ ipcMain.handle('read-pdf', async (event, bytes, width) => {
     try { fs.rmSync(tmp, { recursive: true, force: true }) } catch (e) {}
   }
 })
+
+
+// ── Automatic backups: a copy of every company's books, kept in Backups\Auto (last 30),
+//    and also in a second folder Paul picks (Google Drive, a flash drive…) ──
+const SETTINGS = path.join(__dirname, 'lb-settings.json')
+const AUTO_DIR = path.join(__dirname, 'Backups', 'Auto')
+function readSettings () { try { return JSON.parse(fs.readFileSync(SETTINGS, 'utf8')) } catch (e) { return {} } }
+function writeSettings (s) { try { fs.writeFileSync(SETTINGS, JSON.stringify(s, null, 1)) } catch (e) {} }
+function stamp () { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}` }
+function bookFiles () {
+  const list = []
+  if (fs.existsSync(DATA_FILE)) list.push([DATA_FILE, 'landlordbooks-data.json'])
+  if (fs.existsSync(CO_DIR)) fs.readdirSync(CO_DIR).filter(f => f.endsWith('.json')).forEach(f => list.push([path.join(CO_DIR, f), path.join('Companies', f)]))
+  return list
+}
+function copyBooks (root, name) {
+  const dest = path.join(root, name)
+  bookFiles().forEach(([src, rel]) => { const to = path.join(dest, rel); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(src, to) })
+  // keep the newest 30
+  const all = fs.readdirSync(root).filter(f => /^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}$/.test(f)).sort()
+  all.slice(0, Math.max(0, all.length - 30)).forEach(f => { try { fs.rmSync(path.join(root, f), { recursive: true, force: true }) } catch (e) {} })
+  return dest
+}
+function doBackup () {
+  const s = readSettings(), name = stamp(), out = { ok: true, when: new Date().toISOString(), local: '', extra: '', extraError: '' }
+  try { fs.mkdirSync(AUTO_DIR, { recursive: true }); out.local = copyBooks(AUTO_DIR, name) } catch (e) { out.ok = false; out.error = e.message }
+  if (s.backupDir) {
+    try { if (!fs.existsSync(s.backupDir)) throw new Error('That folder isn\'t there right now (flash drive unplugged?)')
+      const root = path.join(s.backupDir, 'LandlordBooks Backups'); fs.mkdirSync(root, { recursive: true }); out.extra = copyBooks(root, name)
+    } catch (e) { out.extraError = e.message }
+  }
+  s.lastBackup = out; writeSettings(s)
+  return out
+}
+ipcMain.handle('backup-now', async () => doBackup())
+ipcMain.handle('backup-info', async () => {
+  const s = readSettings(); let count = 0
+  try { count = fs.readdirSync(AUTO_DIR).length } catch (e) {}
+  return { last: s.lastBackup || null, backupDir: s.backupDir || '', count, autoDir: AUTO_DIR }
+})
+ipcMain.handle('backup-choose', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Where should LandlordBooks also keep backups?', properties: ['openDirectory', 'createDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return { ok: false }
+  const s = readSettings(); s.backupDir = r.filePaths[0]; writeSettings(s)
+  return { ok: true, backupDir: s.backupDir, backup: doBackup() }
+})
+ipcMain.handle('backup-clear-extra', async () => { const s = readSettings(); delete s.backupDir; writeSettings(s); return { ok: true } })
+// back up when the app closes, and once a day when it opens
+let backedUpOnQuit = false
+app.on('before-quit', () => { if (!backedUpOnQuit) { backedUpOnQuit = true; try { doBackup() } catch (e) {} } })
+app.whenReady().then(() => { setTimeout(() => { try { const l = readSettings().lastBackup; if (!l || Date.now() - new Date(l.when) > 20 * 3600 * 1000) doBackup() } catch (e) {} }, 15000) })
 
 ipcMain.handle('check-update', async () => {
   const UPDATE_URL = 'https://raw.githubusercontent.com/anagnospaul-code/landlordbooks/main/index.html'
