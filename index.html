@@ -161,6 +161,21 @@
       </div>
     </div>
     <div class="nav-group">
+      <div class="nav-label">Landlord tools</div>
+      <div class="nav-item" data-page="buildings" data-title="Buildings">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"/></svg>
+        Buildings
+      </div>
+      <div class="nav-item" data-page="vendors" data-title="Vendors & 1099s">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7M17 11l2 2 4-4"/></svg>
+        Vendors &amp; 1099s
+      </div>
+      <div class="nav-item" data-page="reminders" data-title="Reminders">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/></svg>
+        Reminders <span id="remind-count" style="display:none;margin-left:auto;background:#dc2626;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px"></span>
+      </div>
+    </div>
+    <div class="nav-group">
       <div class="nav-label">Reports</div>
       <div class="nav-item" data-page="trialbalance">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
@@ -201,6 +216,14 @@
 
     <!-- DASHBOARD -->
     <div class="page active" id="page-dashboard">
+      <div class="card" style="margin-bottom:20px"><div class="card-body" style="padding:14px 18px">
+        <div style="display:flex;gap:10px;align-items:center">
+          <span style="font-size:20px">💬</span>
+          <input type="text" id="ask-q" placeholder="Ask your books… e.g. How much did we pay Con Edison in 2025?" style="flex:1;font-size:15px;padding:10px 12px" onkeydown="if(event.key==='Enter')askBooks()">
+          <button class="btn btn-primary" onclick="askBooks()">Ask</button>
+        </div>
+        <div id="ask-a" style="margin-top:0"></div></div></div>
+      <div id="dash-remind"></div>
       <div id="dash-alerts"></div>
       <div class="kpi-row" id="kpi-row"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
@@ -268,6 +291,42 @@
     </div>
 
     <!-- RECONCILIATION -->
+    <div class="page" id="page-buildings">
+      <div class="flex gap-8 mb-16" style="align-items:center;flex-wrap:wrap">
+        <select id="bld-year" onchange="renderBuildings()" style="width:auto;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px"></select>
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius)">
+          <strong style="font-size:13px">What if…</strong>
+          <span class="text-sm">rents go</span><input type="number" id="wi-rent" value="0" step="1" style="width:70px" oninput="renderBuildings(true)"><span class="text-sm">%</span>
+          <span class="text-sm">and expenses go</span><input type="number" id="wi-exp" value="0" step="1" style="width:70px" oninput="renderBuildings(true)"><span class="text-sm">%</span>
+        </div>
+      </div>
+      <div class="text-muted text-sm" style="margin-bottom:14px">Each company is one building (or group of buildings). Grade: how much of the income the expenses eat up — <b>A</b> under 50% · <b>B</b> under 65% · <b>C</b> under 80% · <b>D</b> under 100% · <b>F</b> losing money.</div>
+      <div id="bld-cards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:18px"></div>
+    </div>
+
+    <div class="page" id="page-vendors">
+      <div class="flex gap-8 mb-16" style="align-items:center;flex-wrap:wrap">
+        <select id="vnd-year" onchange="renderVendors()" style="width:auto;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px"></select>
+        <input class="search-box" id="vnd-search" style="width:240px" placeholder="Search a vendor…" oninput="renderVendors()">
+        <label class="text-sm" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="vnd-only" onchange="renderVendors()"> Only 1099 vendors</label>
+        <button class="btn btn-primary btn-sm" onclick="export1099()">⬇ 1099 list for the accountant</button>
+      </div>
+      <div class="card"><div class="card-header"><span>Everyone you paid</span><span class="text-muted text-sm" id="vnd-rule" style="font-weight:400"></span></div>
+        <div class="tbl-wrap"><table id="vnd-table" style="font-size:13px"><thead><tr><th>Vendor</th><th>Mostly for</th><th style="text-align:right">Payments</th><th style="text-align:right">Paid this year</th><th>Gets a 1099?</th><th>Tax ID (SSN/EIN)</th><th></th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+
+    <div class="page" id="page-reminders">
+      <div class="card mb-24"><div class="card-header">Add a reminder</div><div class="card-body">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div class="form-group" style="margin:0"><label>Kind</label><select id="rm-type" style="width:auto"><option>Lease ends</option><option>Insurance renews</option><option>Inspection / permit</option><option>Tax payment</option><option>Other</option></select></div>
+          <div class="form-group" style="margin:0;flex:1;min-width:220px"><label>What</label><input type="text" id="rm-what" placeholder="e.g. Apt 3B — Maria Lopez lease"></div>
+          <div class="form-group" style="margin:0"><label>Date</label><input type="date" id="rm-date"></div>
+          <div class="form-group" style="margin:0"><label>Warn me</label><select id="rm-days" style="width:auto"><option value="14">2 weeks before</option><option value="30" selected>1 month before</option><option value="60">2 months before</option><option value="90">3 months before</option></select></div>
+          <button class="btn btn-primary" onclick="addReminder()">Add</button>
+        </div></div></div>
+      <div class="card"><div class="card-header">Coming up</div><div class="tbl-wrap"><table id="rm-table" style="font-size:13px"><thead><tr><th>Date</th><th>Kind</th><th>What</th><th>When</th><th></th></tr></thead><tbody></tbody></table></div></div>
+    </div>
+
     <div class="page" id="page-approve">
       <div class="card">
         <div class="card-header"><span>Waiting for your approval</span>
@@ -278,6 +337,8 @@
           <input type="month" id="repeat-month" style="width:auto;padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius-sm)">
           <button class="btn btn-secondary btn-sm" onclick="writeRepeatingBills(document.getElementById('repeat-month').value,true)">Write them up</button>
           <span class="text-muted text-sm" id="repeat-note"></span>
+          <span style="margin-left:auto"><button class="btn btn-secondary btn-sm" onclick="document.getElementById('bill-file').click()">📷 Add a bill (photo or PDF)</button>
+          <input type="file" id="bill-file" accept=".pdf,.jpg,.jpeg,.png,.heic,.tif,.tiff,.bmp" multiple style="display:none" onchange="addBills(this.files);this.value=''"></span>
         </div>
         <div class="card-body" style="padding-top:10px">
           <div class="text-muted text-sm" style="margin-bottom:12px">LandlordBooks wrote these up for you — from your bank statements, and 🔁 from the bills you pay every month. Check the name, the account and the amount, then click <strong>Approve</strong> to put it in your books. <strong>Skip</strong> leaves it out.</div>
@@ -644,6 +705,8 @@ let accounts     = lsLoad(KEYS.accounts) || seedAccounts();
 let properties   = lsLoad(KEYS.properties) || ['Atlas Management — All Properties'];
 let statements   = []; // bank statements reconciled in LandlordBooks
 let pending      = []; // entries written from bank statements, waiting for approval
+let vendors      = {}; // vendor name → {is1099, taxId}
+let reminders    = []; // lease / insurance / other dates
 // ── Companies: Atlas keeps its own file; each other company has its own book ──
 let companies=[{id:'atlas',name:'Atlas Management Realty Corp'}];
 let currentCo=(()=>{ try{ return localStorage.getItem('lb-current-co')||'atlas'; }catch(e){ return 'atlas'; } })();
@@ -660,9 +723,10 @@ async function persist(){
   await idbSave(idbKey('properties'), properties);
   await idbSave(idbKey('statements'), statements);
   await idbSave(idbKey('pending'), pending);
+  await idbSave(idbKey('vendors'), vendors); await idbSave(idbKey('reminders'), reminders);
   updateApproveCount();
   if(window.landlordAPI && window.landlordAPI.dataSave){
-    try { await window.landlordAPI.dataSave({ company:coName(), transactions, accounts, properties, statements, pending }, currentCo); } catch(e) {}
+    try { await window.landlordAPI.dataSave({ company:coName(), transactions, accounts, properties, statements, pending, vendors, reminders }, currentCo); } catch(e) {}
   }
 }
 
@@ -701,7 +765,7 @@ async function loadFromFile(){
   } else currentCo='atlas';
   if(!companies.some(c=>c.id===currentCo)) currentCo='atlas';
   if(currentCo!=='atlas'){ transactions=[]; accounts=[]; properties=[]; statements=[]; }
-  pending=[];
+  pending=[]; vendors={}; reminders=[];
   let saved=null;
   try { saved = await idbLoad(idbKey('transactions')); } catch(e){ console.log('IndexedDB load error:', e); }
   let fileData=null;
@@ -720,6 +784,8 @@ async function loadFromFile(){
       if(props) properties = props;
       const sts = await idbLoad(idbKey('statements')); if(sts) statements = sts;
       const pd = await idbLoad(idbKey('pending')); if(pd) pending = pd;
+      const vd = await idbLoad(idbKey('vendors')); if(vd) vendors = vd;
+      const rmd = await idbLoad(idbKey('reminders')); if(rmd) reminders = rmd;
     } catch(e){}
   } else if(fileCount > 0 || (fileData && Array.isArray(fileData.accounts) && fileData.accounts.length)){
     const d = fileData;
@@ -728,13 +794,15 @@ async function loadFromFile(){
     if(Array.isArray(d.properties)) properties = d.properties;
     if(Array.isArray(d.statements)) statements = d.statements;
     if(Array.isArray(d.pending)) pending = d.pending;
+    if(d.vendors&&typeof d.vendors==='object') vendors = d.vendors;
+    if(Array.isArray(d.reminders)) reminders = d.reminders;
     try{
       await idbSave(idbKey('transactions'), transactions);
       await idbSave(idbKey('accounts'), accounts);
       await idbSave(idbKey('properties'), properties);
     }catch(e){}
   }
-  setCoLabels();
+  setCoLabels(); bldCache=null;
   try{ const cur=new Date().toISOString().slice(0,7); if(transactions.some(t=>dayDiff(new Date().toISOString().slice(0,10),t.date)<=45)) await writeRepeatingBills(cur,false); }catch(e){}
   updateApproveCount();
   renderDashboard();
@@ -770,7 +838,7 @@ async function createCompany(){
   try{ await window.landlordAPI.coSaveList(companies); }catch(e){}
   document.getElementById('co-modal').style.display='none';
   currentCo=id; try{ localStorage.setItem('lb-current-co',id); }catch(e){}
-  transactions=[]; accounts=[]; properties=[]; statements=[]; pending=[]; ledgerOpen=new Set();
+  transactions=[]; accounts=[]; properties=[]; statements=[]; pending=[]; vendors={}; reminders=[]; ledgerOpen=new Set();
   await persist(); setCoLabels();
   document.querySelector('[data-page="import"]').click();
   toast(`${name} added ✓ — now drop its QuickBooks files in the box`);
@@ -920,6 +988,9 @@ function renderPage(p){
   if(p==='import') renderImportChecklist();
   if(p==='approve'){ const rm=document.getElementById('repeat-month'); if(rm&&!rm.value) rm.value=new Date().toISOString().slice(0,7); renderApprove(); }
   if(p==='export') renderBackupBox();
+  if(p==='buildings') renderBuildings();
+  if(p==='vendors') renderVendors();
+  if(p==='reminders') renderReminders();
   if(p==='dashboard') renderDashboard();
   if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
   if(p==='accounts') renderAccounts();
@@ -951,7 +1022,7 @@ function acctById(id){ return accounts.find(x=>x.id===id)||{type:'',name:''} }
 //  DASHBOARD
 // ═══════════════════════════════════════════════════
 function renderDashboard(){
-  renderOldChecks('dash-alerts');
+  renderOldChecks('dash-alerts'); renderRemindBanner();
   const yr=latestYear(), p=plData(yr);
   const banks=accounts.filter(a=>isBankAcct(a)).map(a=>({a,v:natBal(a,transactions.filter(t=>t.account===a.id))}));
   const main=banks.find(b=>b.a.name==='ALMA BANK')||banks[0]||{a:{name:'Bank'},v:0};
@@ -1012,7 +1083,7 @@ function renderLedger(){
     if(!o) return;
     if(!q&&Math.abs(x.begin)>0.004) h+=`<tr><td colspan="7" class="text-muted">Beginning balance</td><td class="amount">${f(x.begin)}</td><td></td></tr>`;
     x.shown.forEach(r=>{ h+=`<tr>
-      <td style="white-space:nowrap">${isoToUS(r.date)}</td><td class="text-muted">${e(r.type)}</td><td class="text-muted">${e(r.num)}</td><td>${e(r.name)}${r.memo&&r.memo!==r.name?`<div class="text-muted" style="font-size:11.5px">${e(r.memo)}</div>`:''}</td><td class="text-muted">${e(r.split)}</td>
+      <td style="white-space:nowrap">${isoToUS(r.date)}</td><td class="text-muted">${e(r.type)}</td><td class="text-muted">${e(r.num)}</td><td>${r.att?`<a href="#" title="See the bill" onclick="event.preventDefault();event.stopPropagation();openAtt('${e(r.att)}')">📎</a> `:''}${e(r.name)}${r.memo&&r.memo!==r.name?`<div class="text-muted" style="font-size:11.5px">${e(r.memo)}</div>`:''}</td><td class="text-muted">${e(r.split)}</td>
       <td class="amount debit">${r.dr?f(r.dr):''}</td><td class="amount credit">${r.cr?f(r.cr):''}</td><td class="amount">${f(r.bal)}</td>
       <td><button class="btn btn-secondary btn-sm" style="padding:2px 7px" title="Delete this entry" onclick="event.stopPropagation();deleteTxn('${r.id}')">✕</button></td></tr>`; });
     h+=`<tr style="font-weight:600"><td colspan="5">Total ${e(x.a.name)}</td><td class="amount">${f(x.dr)}</td><td class="amount">${f(x.cr)}</td><td class="amount">${f(x.end)}</td><td></td></tr>`;
@@ -2343,6 +2414,7 @@ async function smartImport(fileList){
   const items=[];
   for(const f of files){
     if(/\.pdf$/i.test(f.name)){ items.push(await readStatementPdf(f)); continue; }
+    if(/\.(jpe?g|png|heic|tiff?|bmp)$/i.test(f.name)){ items.push(await readBillImage(f)); continue; }
     const text=await readText(f); items.push({name:f.name,text,kind:detectKind(text)});
   }
   const order={transactions:0,accounts:0.5,cleared:1,statement:2};
@@ -2373,6 +2445,8 @@ async function smartImport(fileList){
       if(!list.length){ plan.push({...it,error:'Could not read the account list in this file.'}); continue; }
       const r=applyAccountTypes(list,accounts,true);
       plan.push({...it,acc:list.length,changed:r.changed+r.added,accChanged:r.changed,accAdded:r.added});
+    } else if(it.kind==='bill'){
+      plan.push({...it,changed:1}); continue;
     } else if(it.kind==='pdf-error'){
       plan.push({...it,error:it.error}); continue;
     } else if(it.kind==='statement'){
@@ -2402,6 +2476,7 @@ async function smartImport(fileList){
       <div style="font-weight:600">📄 ${p.name}</div>
       ${p.error?`<div style="color:var(--danger)">⚠ ${p.error}</div>`:
        p.kind==='statement'?statementPlanHtml(p):
+       p.kind==='bill'?`<div>📄 Bill${p.bill.name?' from <strong>'+p.bill.name+'</strong>':''}: <strong>${p.bill.amount?fmt(p.bill.amount):'amount not found'}</strong>${p.bill.date?', dated '+isoToUS(p.bill.date):''}${p.bill.due?' · due '+isoToUS(p.bill.due):''}${p.bill.account?' → '+acctName(p.bill.account):''}. It will wait under <strong>To approve</strong> with the picture attached.</div>`:
        p.kind==='accounts'?`<div>QuickBooks account list: ${p.acc} accounts. <strong>${p.accChanged}</strong> get their type/number from QuickBooks${p.accAdded?`, <strong>${p.accAdded}</strong> are added`:''}.</div>`:
        p.kind==='transactions'?(p.old?`<div><strong>Your QuickBooks history will be rebuilt with both sides of every entry.</strong> The ${p.old.toLocaleString()} one-sided lines from the earlier import are replaced by ${p.fresh.toLocaleString()} lines (${p.entries.toLocaleString()} entries${p.span?`, ${p.span}`:''}).${p.newAccts?` ${p.newAccts} QuickBooks accounts are added so every account matches QuickBooks.`:''}</div>`:`<div>QuickBooks / bank transactions${p.span?` (${p.span})`:''}: <strong>${p.fresh}</strong> new lines will be added, <strong>${p.dup}</strong> already in your books will be skipped.${p.newAccts?` ${p.newAccts} new accounts.`:''}</div>`):
        `<div>Reconciliation history: <strong>${p.res.markedCleared}</strong> transactions marked reconciled as in QuickBooks (<strong>${p.changed}</strong> of them change now), <strong>${p.res.markedOpen}</strong> never cleared.</div>`}
@@ -2419,6 +2494,8 @@ async function applySmartImport(){
     if(it.kind==='transactions'){
       if(!parseTransactionsCSV(it.text)) continue;
       added+=(await confirmImport(!!it.replaceOld))||0;
+    } else if(it.kind==='bill'){
+      await saveBillDraft(it);
     } else if(it.kind==='accounts'){
       applyAccountTypes(parseQBAccountList(it.text),accounts,false);
     } else if(it.kind==='statement'){
@@ -2475,7 +2552,7 @@ function bsData(){
 // ── QuickBooks Journal import: keeps BOTH sides of every entry ──
 function qbGuessType(name){
   const n=name.toLowerCase();
-  if(/checking|(^|\W)bank$|^alma|citibank|petty cash|receivable|prepaid|furniture|fixures|fixtures|improvements|acc dep|loan to|undeposited/.test(n)) return 'asset';
+  if(/checking|(^|\W)bank$|^alma|citibank|chase|operating|savings|money market|escrow|petty cash|receivable|prepaid|furniture|fixures|fixtures|improvements|acc dep|loan to|undeposited/.test(n)) return 'asset';
   if(/payable|liabilit|loan from|security deposit/.test(n)) return 'liability';
   if(/capital|retained|partners|equity|opening bal/.test(n)) return 'equity';
   if(/income|^rental|parking/.test(n)) return 'income';
@@ -2502,7 +2579,7 @@ function parseQBJournal(raw){
       a={id:'q'+(all.length+1)+'_'+Date.now().toString(36),num:String(Math.max(base+900,...used)+1),name,type,desc:'From QuickBooks'};
       all.push(a); added.push(a);
     }
-    if(/checking|citibank|alma bank/i.test(name)) a.bank=true;
+    if(/checking|citibank|alma bank|chase|operating|savings|money market|escrow/i.test(name)&&a.type==='asset'&&!/receivable|prepaid|loan|depreci/i.test(name)) a.bank=true;
     map.set(name,a);
   });
   let cur=null,k=0; const out=[];
@@ -2586,7 +2663,7 @@ function glData(yr){
     const rows=lines.map(t=>{ bal+=nat(t);
       const others=(byTxn.get(t.txn||t.id)||[]).filter(x=>x!==t&&x.account!==t.account);
       const split=others.length===0?'':(new Set(others.map(x=>x.account)).size>1?'-SPLIT-':acctName(others[0].account));
-      return {id:t.id,type:t.qbType||(t.type==='debit'?'Deposit':'Check'),date:t.date,num:t.ref&&t.ref!=='CSV'?t.ref:'',name:t.name!=null?t.name:(t.desc||''),memo:t.memo||'',clr:t.cleared&&isBankAcct(a)?'X':'',split,
+      return {id:t.id,att:t.att||'',type:t.qbType||(t.type==='debit'?'Deposit':'Check'),date:t.date,num:t.ref&&t.ref!=='CSV'?t.ref:'',name:t.name!=null?t.name:(t.desc||''),memo:t.memo||'',clr:t.cleared&&isBankAcct(a)?'X':'',split,
         dr:t.type==='debit'?t.amount:0,cr:t.type==='credit'?t.amount:0,bal}; });
     out.push({a,begin,rows,dr:rows.reduce((s,r)=>s+r.dr,0),cr:rows.reduce((s,r)=>s+r.cr,0),end:bal});
   });
@@ -2695,18 +2772,20 @@ async function readStatementPdf(f){
   const name=f.name;
   if(!(window.landlordAPI&&window.landlordAPI.readPdf)) return {name,kind:'pdf-error',error:'Reading PDFs needs the newest LandlordBooks — close it and open it again.'};
   const bytes=new Uint8Array(await f.arrayBuffer());
-  let best=null, why='';
+  let best=null, why='', lastWords=null;
   for(const width of [2550,2000]){
     toast(`Reading ${name}… (about ${Math.max(10,Math.round(bytes.length/40000))} seconds)`);
     const r=await window.landlordAPI.readPdf(bytes,width);
     if(r.errors&&r.errors.some(e=>/NO_OCR_LANGUAGE/.test(e))) return {name,kind:'pdf-error',error:'Windows has no English text scanner installed. In Windows Settings → Time & Language → Language, add English (United States), then try again.'};
     if(!r.ok){ why=(r.errors||[]).join(' ').slice(0,300); continue; }
+    lastWords=r.words;
     const st=parseStatementText(wordsToText(r.words)); st.mode='pdf'+width;
+    if(!st.end&&!/beginning balance|ending balance|statement period/i.test(wordsToText(r.words))) return billFromWords(f,bytes,r.words);
     if(!best||st.problems.length<best.problems.length) best=st;
     if(!st.problems.length) break;
   }
   if(!best) return {name,kind:'pdf-error',error:'Could not read this PDF.'+(why?' ('+why+')':'')};
-  if(!best.end||!best.items.length) return {name,kind:'pdf-error',error:'This PDF doesn\'t look like a bank statement LandlordBooks knows yet.'};
+  if(!best.end||!best.items.length) return billFromWords(f,bytes,lastWords);
   if(best.problems.length) return {name,kind:'pdf-error',st:best,error:`Read it, but the numbers don't add up, so nothing was used: ${best.problems.join('; ')}. A clearer scan usually fixes this.`};
   return {name,kind:'statement',st:best};
 }
@@ -2757,12 +2836,12 @@ function renderApprove(){
   const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
   const rows=[...pending].sort((a,b)=>a.date.localeCompare(b.date));
   document.querySelector('#approve-table tbody').innerHTML=rows.map(d=>`<tr data-id="${d.id}">
-    <td style="white-space:nowrap">${d.kind==='repeat'?`<input type="date" value="${d.date}" style="width:135px" onchange="draftSet('${d.id}','date',this.value)">`:isoToUS(d.date)}</td>
-    <td class="text-muted" style="max-width:260px">${d.kind==='repeat'?`🔁 ${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)}${d.varies?' · <b style="color:#b45309">amount changes — check the bill</b>':''}</div>`:`${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)} · statement ${isoToUS(d.stmt)}</div>`}</td>
+    <td style="white-space:nowrap">${d.kind==='repeat'||d.kind==='bill'?`<input type="date" value="${d.date}" style="width:135px" onchange="draftSet('${d.id}','date',this.value)">`:isoToUS(d.date)}</td>
+    <td class="text-muted" style="max-width:260px">${d.kind==='bill'?`📄 ${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)} · <a href="#" onclick="event.preventDefault();openAtt('${e(d.att||'')}')">see the bill</a></div>`:d.kind==='repeat'?`🔁 ${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)}${d.varies?' · <b style="color:#b45309">amount changes — check the bill</b>':''}</div>`:`${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)} · statement ${isoToUS(d.stmt)}</div>`}</td>
     <td><input type="text" list="dl-approve-payees" value="${e(d.name)}" placeholder="${d.out?'Who was paid':'Who paid'}" style="width:100%;min-width:160px" onchange="draftSet('${d.id}','name',this.value)"></td>
     <td><select style="min-width:170px" onchange="draftSet('${d.id}','account',this.value)">${opts(d.account,d.out)}</select></td>
     <td><input type="text" value="${e(d.check)}" style="width:70px" onchange="draftSet('${d.id}','check',this.value)"></td>
-    <td class="amount ${d.out?'debit':'credit'}" style="text-align:right;white-space:nowrap">${d.kind==='repeat'?`<input type="number" step="0.01" value="${d.amount.toFixed(2)}" style="width:95px;text-align:right" onchange="draftSet('${d.id}','amount',Math.round(Math.abs(parseFloat(this.value)||0)*100)/100)">`:(d.out?'-':'+')+fmt(d.amount)}</td>
+    <td class="amount ${d.out?'debit':'credit'}" style="text-align:right;white-space:nowrap">${d.kind==='repeat'||d.kind==='bill'?`<input type="number" step="0.01" value="${d.amount.toFixed(2)}" style="width:95px;text-align:right" onchange="draftSet('${d.id}','amount',Math.round(Math.abs(parseFloat(this.value)||0)*100)/100)">`:(d.out?'-':'+')+fmt(d.amount)}</td>
     <td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="approveDraft('${d.id}')">Approve</button> <button class="btn btn-secondary btn-sm" onclick="skipDraft('${d.id}')">Skip</button></td>
   </tr>`).join('')||'<tr><td colspan="7" class="text-muted" style="text-align:center;padding:28px">Nothing waiting. When you drop in a bank statement, anything on it that isn\'t in your books shows up here.</td></tr>';
   const ready=pending.filter(d=>d.account).length, btn=document.getElementById('approve-all-btn');
@@ -2775,12 +2854,13 @@ function draftSet(id,k,v){
 }
 function postDraft(d){
   const tx='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name=d.name||d.bankDesc;
+  const fromStmt=!(d.kind==='repeat'||d.kind==='bill');   // from a bank statement: the bank already paid it
   const base={txn:tx,qbType:d.out?'Check':'Deposit',date:d.date,ref:d.check||'',name,memo:d.name&&d.bankDesc!==d.name?d.bankDesc:'',desc:name,property:'',amount:d.amount};
+  if(d.att) base.att=d.att;
   transactions.push({...base,id:tx+'-1',account:d.account,type:d.out?'debit':'credit',cleared:false,reconciled:false});
-  if(d.kind==='repeat') transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:false,reconciled:false});
-  else transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:true,reconciled:true,stmt:d.stmt});
-  const st=statements.find(x=>x.end===d.stmt&&(!x.bank||x.bank===acctName(d.bank)));
-  if(st){ st.matched=(st.matched||0)+1; st.bankOnly=(st.bankOnly||[]).filter(b=>!(b.date===d.date&&Math.abs(Math.abs(b.amount)-d.amount)<0.005)); }
+  transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:fromStmt,reconciled:fromStmt,...(fromStmt?{stmt:d.stmt}:{})});
+  if(fromStmt){ const st=statements.find(x=>x.end===d.stmt&&(!x.bank||x.bank===acctName(d.bank)));
+    if(st){ st.matched=(st.matched||0)+1; st.bankOnly=(st.bankOnly||[]).filter(b=>!(b.date===d.date&&Math.abs(Math.abs(b.amount)-d.amount)<0.005)); } }
   pending=pending.filter(x=>x.id!==d.id);
 }
 async function approveDraft(id){
@@ -2878,6 +2958,247 @@ async function renderBackupBox(){
 async function backupNow(){ await persist(); const r=await window.landlordAPI.backupNow(); toast(r.ok?(r.extraError?'Backed up on this computer ✓ — second copy failed: '+r.extraError:'Backed up ✓'):'Backup failed: '+r.error); renderBackupBox(); }
 async function chooseBackupDir(){ await persist(); const r=await window.landlordAPI.backupChoose(); if(r.ok) toast('Backups will also go to '+r.backupDir+' ✓'); renderBackupBox(); }
 async function clearBackupDir(){ if(!confirm('Stop making the second copy? (Copies already there stay.)')) return; await window.landlordAPI.backupClearExtra(); renderBackupBox(); }
+
+// ═══ Snap a bill: read a photo or PDF of a bill and write it up for approval ═══
+function parseBillText(text){
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,sept:9,oct:10,nov:11,dec:12};
+  const toISO=s=>{ let m=String(s).match(/([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/); if(m&&MON[m[1].slice(0,4).toLowerCase().replace(/t$/,'')]!=null||m&&MON[m[1].slice(0,3).toLowerCase()]) { const mo=MON[m[1].slice(0,3).toLowerCase()]; return `${m[3]}-${String(mo).padStart(2,'0')}-${m[2].padStart(2,'0')}`; }
+    m=String(s).match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})/); if(m){ let y=m[3]; if(y.length===2) y='20'+y; return `${y}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`; } return ''; };
+  const DATE='([A-Za-z]{3,9}\\.?\\s+\\d{1,2},?\\s+\\d{4}|\\d{1,2}[\\/-]\\d{1,2}[\\/-]\\d{2,4})';
+  const MONEY='\\$?\\s?(\\d{1,3}(?:,\\d{3})*\\.\\d{2})';
+  const flat=text.replace(/\s+/g,' ');
+  let amount=0;
+  for(const lab of ['total amount due','amount due','balance due','total due','please pay','amount enclosed','pay this amount','new balance','invoice total','grand total','total']){
+    const m=flat.match(new RegExp(lab+'[^0-9$]{0,40}'+MONEY,'i')); if(m){ amount=stMoney(m[1]); if(amount>0) break; } }
+  if(!amount){ const all=[...flat.matchAll(new RegExp(MONEY,'g'))].map(m=>stMoney(m[1])).filter(v=>v>0&&v<1e7); if(all.length) amount=Math.max(...all); }
+  const find=labs=>{ for(const lab of labs){ const m=flat.match(new RegExp(lab+'[^0-9A-Za-z]{0,20}(?:on|by)?\\s*'+DATE,'i')); if(m){ const d=toISO(m[1]); if(d) return d; } } return ''; };
+  const due=find(['payment due date','due date','payment due','due by','please pay by','pay by']);
+  const date=find(['statement date','bill date','invoice date','billing date','date of bill','date'])||due||new Date().toISOString().slice(0,10);
+  const inv=(flat.match(/(?:invoice|account|acct)\s*(?:no\.?|number|#)\s*[:#]?\s*([A-Z0-9-]{4,})/i)||[])[1]||'';
+  // who it's from: someone already paid before, else the first line that looks like a name
+  const g=guessFromBank(flat.slice(0,600),true);
+  let name=g.name;
+  if(!name){ const first=text.split(/\n/).map(l=>l.trim()).find(l=>/[A-Za-z]{3}/.test(l)&&l.length<50&&!/invoice|statement|bill|page|account|date|total|amount|\d{3}/i.test(l)); name=first||''; }
+  return {amount,date,due,name,account:g.account,inv};
+}
+async function readBillImage(f){
+  if(!(window.landlordAPI&&window.landlordAPI.readPdf)) return {name:f.name,kind:'pdf-error',error:'Reading bills needs the newest LandlordBooks — close it and open it again.'};
+  const bytes=new Uint8Array(await f.arrayBuffer()), ext=(f.name.split('.').pop()||'jpg');
+  toast(`Reading ${f.name}…`);
+  const r=await window.landlordAPI.readPdf(bytes,2550,ext);
+  if(!r.ok) return {name:f.name,kind:'pdf-error',error:'Could not read this picture.'+((r.errors||[]).length?' ('+r.errors.join(' ').slice(0,200)+')':'')};
+  return billFromWords(f,bytes,r.words);
+}
+function billFromWords(f,bytes,words){
+  const text=wordsToText(words||[]); const bill=parseBillText(text);
+  if(!bill.amount) return {name:f.name,kind:'pdf-error',error:'Could not find an amount on this. Is it a bill or a bank statement? A clearer picture usually helps.'};
+  return {name:f.name,kind:'bill',bill,bytes,ext:(f.name.split('.').pop()||'pdf')};
+}
+async function saveBillDraft(it){
+  let att='';
+  if(window.landlordAPI&&window.landlordAPI.attSave){ const r=await window.landlordAPI.attSave(it.bytes,currentCo,it.name); if(r.ok) att=r.rel; }
+  const b=it.bill, bank=accounts.find(a=>a.name==='ALMA BANK')||accounts.find(a=>isBankAcct(a));
+  pending.push({id:'b'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind:'bill',key:'bill|'+it.name+'|'+b.amount,bank:bank?bank.id:'',
+    date:b.due||b.date,bankDesc:`Bill${b.inv?' · acct '+b.inv:''}${b.due?' · due '+isoToUS(b.due):''}`,check:'',amount:b.amount,out:true,name:b.name,account:b.account||'',att});
+}
+async function addBills(files){
+  document.querySelector('[data-page="import"]').click();
+  await smartImport(files);
+}
+async function openAtt(rel){ if(!rel){ alert('No picture saved for this one.'); return; } const r=await window.landlordAPI.attOpen(rel); if(!r.ok) alert(r.msg||'Could not open it.'); }
+
+// ═══ Ask your books ═══
+function askBooks(){
+  const qRaw=document.getElementById('ask-q').value.trim(), out=document.getElementById('ask-a'); if(!qRaw) return;
+  const q=qRaw.toLowerCase(), e=v=>String(v||'').replace(/</g,'&lt;');
+  const say=(h,search)=>{ out.style.marginTop='12px'; out.innerHTML=`<div style="font-size:15px;line-height:1.6;padding:12px 14px;background:var(--surface2);border-radius:var(--radius)">${h}${search?`<div style="margin-top:6px"><a href="#" onclick="event.preventDefault();showInLedger('${e(search).replace(/'/g,"\\'")}','${yrSel}')">See them in the General Ledger →</a></div>`:''}</div>`; };
+  const ly=latestYear(), cy=String(new Date().getFullYear());
+  let yr=(q.match(/\b(19|20)\d{2}\b/)||[])[0];
+  if(!yr){ if(/last year/.test(q)) yr=String(+cy-1); else if(/this year/.test(q)) yr=cy; }
+  const allTime=/ever|all time|since|total ever/.test(q)&&!yr; const yrSel=allTime?'all':(yr||ly);
+  const inYr=t=>allTime||t.date.startsWith(yrSel), lbl=allTime?'in all your records':`in ${yrSel}`;
+  // what or whom is it about?
+  buildPayees();
+  const nq=q.replace(/[^a-z0-9 ]/g,' ');
+  let who=null,best=0;
+  payeeInfo.forEach(p=>{ const n=p.name.toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim(); if(n.length<3) return;
+    const words=n.split(/\s+/).filter(w=>w.length>=3&&!['llc','inc','corp','the','and','services','company'].includes(w));
+    const hit=nq.includes(n)?100:words.filter(w=>new RegExp('\\b'+w+'\\b').test(nq)).length*10;
+    if(hit>best){ best=hit; who=p; } });
+  let acct=null; best=0;
+  accounts.forEach(a=>{ const n=a.name.toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim(); if(n.length<3) return;
+    const sc=nq.includes(n)?100+n.length:(n.split(/\s+/).filter(w=>w.length>=4&&nq.includes(w)).length*10);
+    if(sc>best){ best=sc; acct=a; } });
+  if(/repair/.test(q)&&!acct) acct=accounts.find(a=>/repair/i.test(a.name));
+  const out$=t=>isBankLine(t)&&t.type==='credit', in$=t=>isBankLine(t)&&t.type==='debit';
+  if(/(uncleared|outstanding|not cleared|never cleared|old check)/.test(q)){ const l=oldChecks(); return say(`You have <b>${l.length}</b> checks older than 90 days that never cleared, totaling <b>${fmt(l.reduce((s,t)=>s+t.amount,0))}</b>. They're listed at the top of the Dashboard.`); }
+  if(/balance/.test(q)&&/bank|alma|citi|checking|account/.test(q)){ const b=accounts.filter(a=>isBankAcct(a)).map(a=>`${e(a.name)}: <b>${sfmt(natBal(a,transactions.filter(t=>t.account===a.id)))}</b>`).join(' · '); return say(`Book balance (same as the QuickBooks register): ${b}`); }
+  if(/(who|which).*(most|biggest|top)|top (vendors|payees)/.test(q)){
+    const m=new Map(); transactions.filter(t=>out$(t)&&inYr(t)&&t.name).forEach(t=>m.set(t.name,(m.get(t.name)||0)+t.amount));
+    const top=[...m].sort((a,b)=>b[1]-a[1]).slice(0,5); return say(`Who you paid the most ${lbl}:<br>`+top.map(([n,v],i)=>`${i+1}. ${e(n)} — <b>${fmt(v)}</b>`).join('<br>')); }
+  if(/(profit|net income|make money|made money|bottom line|lose money|lost money)/.test(q)&&!who){
+    const p=plData(allTime?'':yrSel); return say(`${lbl[0].toUpperCase()+lbl.slice(1)}: income <b>${fmt(p.ti)}</b>, expenses <b>${fmt(p.te)}</b> → ${p.noi>=0?'profit':'loss'} of <b>${fmt(Math.abs(p.noi))}</b>.`); }
+  if(who&&(!acct||best<100)){
+    const isIn=/(receive|got from|paid us|income from|from)/.test(q)&&!/(pay|paid|spend|spent|cost)/.test(q);
+    const l=transactions.filter(t=>(isIn?in$(t):out$(t))&&inYr(t)&&(t.name||'').toLowerCase()===who.name.toLowerCase());
+    if(!l.length) return say(`I don't see any payments ${isIn?'from':'to'} <b>${e(who.name)}</b> ${lbl}.`);
+    const tot=l.reduce((s,t)=>s+t.amount,0), big=l.reduce((a,b)=>b.amount>a.amount?b:a), lastp=l.reduce((a,b)=>b.date>a.date?b:a);
+    return say(`${isIn?'You received':'You paid'} <b>${e(who.name)}</b> <b>${fmt(tot)}</b> ${lbl}, in ${l.length} payment${l.length>1?'s':''} (about ${fmt(tot/l.length)} each). Biggest: ${fmt(big.amount)} on ${isoToUS(big.date)}. Last: ${fmt(lastp.amount)} on ${isoToUS(lastp.date)}.`, who.name); }
+  if(acct){
+    const v=natBal(acct,transactions.filter(t=>t.account===acct.id&&inYr(t)));
+    const n=transactions.filter(t=>t.account===acct.id&&inYr(t)).length;
+    const verb=acct.type==='income'?'came in as':acct.type==='expense'?'went to':'is the balance of';
+    return say(`<b>${fmt(v)}</b> ${verb} <b>${e(acct.name)}</b> ${lbl} (${n} entr${n===1?'y':'ies'}).`, acct.name); }
+  if(/(income|rent|earn|made|came in|revenue)/.test(q)){ const p=plData(allTime?'':yrSel); return say(`Income ${lbl}: <b>${fmt(p.ti)}</b>`+(p.inc.length?'<br>'+p.inc.map(r=>`${e(r.name)}: ${sfmt(r.v)}`).join(' · '):'')); }
+  if(/(expense|spend|spent|cost|paid out)/.test(q)){ const p=plData(allTime?'':yrSel); const top=[...p.exp].sort((a,b)=>b.v-a.v).slice(0,5);
+    return say(`Expenses ${lbl}: <b>${fmt(p.te)}</b>. Biggest: `+top.map(r=>`${e(r.name)} ${fmt(r.v)}`).join(' · ')); }
+  say(`I didn't catch that one. Try things like:<br>• How much did we pay Con Edison in 2025?<br>• What did we spend on repairs last year?<br>• Who did we pay the most in 2025?<br>• What was our profit in 2024?<br>• What's the bank balance?<br>• Any old checks that never cleared?`);
+}
+function showInLedger(term,yr){
+  document.querySelector('[data-page="ledger"]').click();
+  const y=document.getElementById('ledger-year'); if([...y.options].some(o=>o.value===yr)) y.value=yr;
+  document.getElementById('ledger-acct-filter').value=''; document.getElementById('ledger-search').value=term; renderLedger();
+}
+
+// ═══ Buildings: every company side by side — profit, health grade, what-if, Schedule E ═══
+function plFor(txs,accts,yr){
+  const A=new Map(accts.map(a=>[a.id,a])); let ti=0,te=0; const byAcct=new Map();
+  txs.forEach(t=>{ if(yr&&!t.date.startsWith(yr)) return; const a=A.get(t.account); if(!a||(a.type!=='income'&&a.type!=='expense')) return;
+    const v=(t.type==='debit'?t.amount:-t.amount)*(a.type==='expense'?1:-1); if(a.type==='income') ti+=v; else te+=v; byAcct.set(a.id,(byAcct.get(a.id)||0)+v); });
+  return {ti,te,noi:ti-te,byAcct,A};
+}
+function gradeFor(ti,te){ if(ti<=0) return te>0?'F':'—'; const r=te/ti; return r<0.5?'A':r<0.65?'B':r<0.8?'C':r<=1?'D':'F'; }
+const GRADE_COLOR={A:'#047857',B:'#15803d',C:'#b45309',D:'#c2410c',F:'#b91c1c','—':'#6b7280'};
+let bldCache=null;
+async function renderBuildings(quick){
+  const ysel=document.getElementById('bld-year'), box=document.getElementById('bld-cards');
+  if(!quick||!bldCache){
+    box.innerHTML='<div class="text-muted">Loading every company…</div>';
+    const list=[];
+    for(const c of companies){
+      if(c.id===currentCo){ list.push({c,txs:transactions,accts:accounts}); continue; }
+      try{ const d=await window.landlordAPI.dataLoad(c.id); list.push({c,txs:(d&&d.transactions)||[],accts:(d&&d.accounts)||[]}); }catch(e){ list.push({c,txs:[],accts:[]}); }
+    }
+    bldCache=list;
+    const ys=[...new Set(list.flatMap(x=>x.txs.map(t=>t.date.slice(0,4))))].sort().reverse(), cur=ysel.value;
+    ysel.innerHTML=ys.map(y=>`<option>${y}</option>`).join('')||`<option>${new Date().getFullYear()}</option>`; ysel.value=ys.includes(cur)?cur:(ys[0]||'');
+  }
+  const yr=ysel.value, rp=(parseFloat(document.getElementById('wi-rent').value)||0)/100, ep=(parseFloat(document.getElementById('wi-exp').value)||0)/100, wi=rp!==0||ep!==0;
+  const e=v=>String(v||'').replace(/</g,'&lt;');
+  let tot={ti:0,te:0,wti:0,wte:0};
+  const cards=bldCache.map(x=>{
+    const p=plFor(x.txs,x.accts,yr), prev=plFor(x.txs,x.accts,String(+yr-1)), g=gradeFor(p.ti,p.te);
+    const wti=p.ti*(1+rp), wte=p.te*(1+ep), wnoi=wti-wte, wg=gradeFor(wti,wte);
+    tot.ti+=p.ti; tot.te+=p.te; tot.wti+=wti; tot.wte+=wte;
+    const ch=prev.ti||prev.te?p.noi-prev.noi:null;
+    const top=[...p.byAcct].filter(([id])=>p.A.get(id).type==='expense').sort((a,b)=>b[1]-a[1]).slice(0,3).map(([id,v])=>`${e(p.A.get(id).name)} ${fmt(v)}`).join(' · ');
+    return `<div class="card"><div class="card-body">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div><div style="font-weight:700;font-size:15px">${e(x.c.name)}</div><div class="text-muted text-sm">${x.txs.length?yr:'no entries yet'}</div></div>
+        <div title="Health grade" style="font:800 30px/1 Inter,sans-serif;color:${GRADE_COLOR[g]}">${g}${wi&&wg!==g?`<span style="font-size:15px;color:${GRADE_COLOR[wg]}"> → ${wg}</span>`:''}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0;font-size:13px">
+        <div><div class="text-muted text-sm">Income</div><b class="credit">${fmt(p.ti)}</b></div>
+        <div><div class="text-muted text-sm">Expenses</div><b class="debit">${fmt(p.te)}</b></div>
+        <div><div class="text-muted text-sm">${p.noi>=0?'Profit':'Loss'}</div><b style="color:${p.noi>=0?'var(--success)':'var(--danger)'}">${fmt(Math.abs(p.noi))}</b></div></div>
+      ${wi?`<div style="font-size:13px;padding:8px 10px;background:#eef2ff;border-radius:8px;margin-bottom:8px">What if: ${wnoi>=0?'profit':'loss'} <b>${fmt(Math.abs(wnoi))}</b> <span class="text-muted">(${wnoi-p.noi>=0?'+':'−'}${fmt(Math.abs(wnoi-p.noi))} a year)</span></div>`:''}
+      ${ch!==null?`<div class="text-sm" style="margin-bottom:6px">${ch>=0?'▲':'▼'} ${fmt(Math.abs(ch))} vs ${+yr-1}</div>`:''}
+      ${top?`<div class="text-muted text-sm" style="margin-bottom:10px">Biggest costs: ${top}</div>`:''}
+      <button class="btn btn-secondary btn-sm" onclick="printScheduleE('${x.c.id}','${yr}')">🧾 Schedule E for taxes</button>
+    </div></div>`; });
+  const tg=gradeFor(tot.ti,tot.te), tn=tot.ti-tot.te, twn=tot.wti-tot.wte;
+  box.innerHTML=(bldCache.length>1?`<div class="card" style="grid-column:1/-1"><div class="card-body" style="display:flex;gap:30px;align-items:center;flex-wrap:wrap">
+    <div style="font-weight:700">All companies together · ${yr}</div><div>Income <b class="credit">${fmt(tot.ti)}</b></div><div>Expenses <b class="debit">${fmt(tot.te)}</b></div>
+    <div>${tn>=0?'Profit':'Loss'} <b>${fmt(Math.abs(tn))}</b>${wi?` → what if: <b>${twn>=0?'profit':'loss'} ${fmt(Math.abs(twn))}</b>`:''}</div><div style="font:800 22px Inter;color:${GRADE_COLOR[tg]}">${tg}</div></div></div>`:'')+cards.join('');
+}
+// Schedule E (IRS form 1040, rental real estate) — which line each account goes on
+const SCHED_E=[[3,'Rents received',null],[5,'Advertising',/advertis/i],[6,'Auto and travel',/auto|travel|car\b|mileage|gas\b|tolls?|parking/i],[7,'Cleaning and maintenance',/clean|maint|janitor|landscap|snow|exterminat|pest|garbage removal/i],
+  [8,'Commissions',/commission|broker/i],[9,'Insurance',/insur/i],[10,'Legal and other professional fees',/legal|attorney|lawyer|account|bookk|bookee|professional|consult|cpa/i],[11,'Management fees',/manag/i],
+  [12,'Mortgage interest paid to banks, etc.',/mortgage/i],[13,'Other interest',/interest/i],[14,'Repairs',/repair/i],[15,'Supplies',/suppl/i],[16,'Taxes',/tax/i],[17,'Utilities',/utilit|water|electric|gas & electric|con ?ed|sewer|heat|oil|fuel/i],[18,'Depreciation expense or depletion',/depreci|amortiz/i]];
+async function printScheduleE(coId,yr){
+  const x=(bldCache||[]).find(b=>b.c.id===coId)||{c:{name:coName()},txs:transactions,accts:accounts};
+  const p=plFor(x.txs,x.accts,yr), lines=new Map(SCHED_E.map(l=>[l[0],{n:l[0],label:l[1],v:0,from:[]}])); lines.set(19,{n:19,label:'Other',v:0,from:[]});
+  let notRent=[];
+  p.byAcct.forEach((v,id)=>{ const a=p.A.get(id); if(Math.abs(v)<0.005) return;
+    if(a.type==='income'){ if(/interest|dividend/i.test(a.name)) notRent.push(`${a.name} ${fmt(v)}`); else { const L=lines.get(3); L.v+=v; L.from.push(`${a.name} ${sfmt(v)}`); } return; }
+    let ln=19; for(const [n,,re] of SCHED_E){ if(re&&re.test(a.name)){ ln=n; break; } }
+    const L=lines.get(ln); L.v+=v; L.from.push(`${a.name} ${sfmt(v)}`); });
+  const exp=[...lines.values()].filter(l=>l.n>=5).reduce((s,l)=>s+l.v,0), f=v=>(v<-0.004?'-':'')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const e=v=>String(v||'').replace(/</g,'&lt;');
+  const html=`<html><head><title>Schedule E ${yr} — ${e(x.c.name)}</title><style>@page{size:letter;margin:.6in}body{font:10pt Arial,sans-serif}h1{font-size:14pt;margin:0}h2{font-size:10pt;font-weight:normal;margin:2px 0 14px}
+    table{width:100%;border-collapse:collapse}td,th{padding:4px 6px;border-bottom:1px solid #ddd;vertical-align:top}th{text-align:left;border-bottom:2px solid #000}.r{text-align:right;white-space:nowrap}.s{color:#555;font-size:8.5pt}.t td{font-weight:bold;border-top:2px solid #000}.note{margin-top:14px;font-size:8.5pt;color:#555}</style></head><body>
+    <h1>${e(x.c.name)}</h1><h2><b>Schedule E (Form 1040) worksheet — Income and expenses from rental real estate</b><br>Tax year ${yr} · from LandlordBooks · for your accountant to review</h2>
+    <table><tr><th>Line</th><th>What</th><th>Comes from these accounts</th><th class="r">Amount</th></tr>
+    ${[...lines.values()].filter(l=>Math.abs(l.v)>=0.005||l.n===3).sort((a,b)=>a.n-b.n).map(l=>`<tr><td>${l.n}</td><td>${l.label}</td><td class="s">${e(l.from.join(' · '))}</td><td class="r">${f(l.v)}</td></tr>`).join('')}
+    <tr class="t"><td>20</td><td>Total expenses</td><td></td><td class="r">${f(exp)}</td></tr>
+    <tr class="t"><td>21</td><td>Income or (loss) — line 3 minus line 20</td><td></td><td class="r">${f(lines.get(3).v-exp)}</td></tr></table>
+    ${notRent.length?`<div class="note">Not rental income, left off line 3: ${e(notRent.join(' · '))}</div>`:''}
+    <div class="note">This is a worksheet, not a filed form. Your accountant decides the final lines — for example what counts as a repair versus an improvement, and depreciation.</div></body></html>`;
+  const w=window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>w.print(),300);
+}
+
+// ═══ Vendors & 1099s ═══
+function threshold1099(yr){ return +yr>=2026?2000:600; }   // $600 through 2025; $2,000 for payments made in 2026 (One Big Beautiful Bill Act), indexed for inflation after
+function vendorRows(yr){
+  const m=new Map(), byTxn=new Map(); transactions.forEach(t=>{ if(t.txn){ if(!byTxn.has(t.txn)) byTxn.set(t.txn,[]); byTxn.get(t.txn).push(t); } });
+  transactions.forEach(t=>{ if(!isBankLine(t)||t.type!=='credit'||!t.date.startsWith(yr)||!(t.name||'').trim()) return;
+    const k=t.name.trim(); if(!m.has(k)) m.set(k,{name:k,total:0,n:0,accts:new Map()}); const r=m.get(k); r.total+=t.amount; r.n++;
+    const o=(byTxn.get(t.txn)||[]).find(x=>x!==t&&!isBankAcct(x.account)); if(o) r.accts.set(o.account,(r.accts.get(o.account)||0)+t.amount); });
+  return [...m.values()].sort((a,b)=>b.total-a.total);
+}
+function renderVendors(){
+  const ysel=document.getElementById('vnd-year'), ys=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse(), cur=ysel.value;
+  ysel.innerHTML=ys.map(y=>`<option>${y}</option>`).join(''); ysel.value=ys.includes(cur)?cur:latestYear();
+  const yr=ysel.value, th=threshold1099(yr), q=document.getElementById('vnd-search').value.toLowerCase(), only=document.getElementById('vnd-only').checked;
+  document.getElementById('vnd-rule').innerHTML=`1099 needed when you pay one person or unincorporated business <b>${fmt(th)}+</b> in ${yr} for services${+yr>=2026?' (lawyers: $600)':''}. Usually not for corporations, utilities, card companies or the landlord's own rent.`;
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const rows=vendorRows(yr).filter(r=>(!q||r.name.toLowerCase().includes(q))&&(!only||(vendors[r.name]||{}).is1099));
+  document.querySelector('#vnd-table tbody').innerHTML=rows.map(r=>{ const v=vendors[r.name]||{}, main=[...r.accts].sort((a,b)=>b[1]-a[1])[0], lawyer=main&&/legal|attorney|lawyer/i.test(acctName(main[0]));
+    const need=v.is1099&&r.total>=(lawyer?600:th);
+    return `<tr><td><strong>${e(r.name)}</strong></td><td class="text-muted">${main?e(acctName(main[0])):''}</td><td style="text-align:right">${r.n}</td><td style="text-align:right">${fmt(r.total)}</td>
+      <td><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" ${v.is1099?'checked':''} onchange="setVendor('${e(r.name).replace(/'/g,"\\'")}','is1099',this.checked)"> ${need?'<span class="badge badge-yellow">needs a 1099</span>':v.is1099?'<span class="text-muted text-sm">under the limit</span>':''}</label></td>
+      <td><input type="text" value="${e(v.taxId||'')}" placeholder="—" style="width:130px" onchange="setVendor('${e(r.name).replace(/'/g,"\\'")}','taxId',this.value)"></td>
+      <td><a href="#" class="text-sm" onclick="event.preventDefault();showInLedger('${e(r.name).replace(/'/g,"\\'")}','${yr}')">payments →</a></td></tr>`; }).join('')||'<tr><td colspan="7" class="text-muted" style="text-align:center;padding:24px">No payments found.</td></tr>';
+}
+function setVendor(name,k,v){ vendors[name]=vendors[name]||{}; vendors[name][k]=v; persist(); if(k==='is1099') renderVendors(); }
+function export1099(){
+  const yr=document.getElementById('vnd-year').value||latestYear(), th=threshold1099(yr);
+  const rows=vendorRows(yr).filter(r=>(vendors[r.name]||{}).is1099);
+  if(!rows.length){ alert('Tick "Gets a 1099?" for the vendors who should get one first.'); return; }
+  let csv=coName()+'\n1099 list '+yr+' (limit '+fmt(th)+')\n\nVendor,Tax ID,Paid in '+yr+',Needs a 1099,Mostly for\n';
+  rows.forEach(r=>{ const main=[...r.accts].sort((a,b)=>b[1]-a[1])[0], lawyer=main&&/legal|attorney|lawyer/i.test(acctName(main[0]));
+    csv+=[r.name,(vendors[r.name]||{}).taxId||'',r.total.toFixed(2),r.total>=(lawyer?600:th)?'Yes':'No (under limit)',main?acctName(main[0]):''].map(csvq).join(',')+'\n'; });
+  downloadCSV(csv,`1099list_${coTag()}_${yr}.csv`);
+}
+
+// ═══ Reminders: leases, insurance, anything with a date ═══
+function remindState(r){ const d=dayDiff(r.date,new Date().toISOString().slice(0,10)); return {d,due:!r.done&&d<=(+r.days||30)}; }
+function addReminder(){
+  const what=document.getElementById('rm-what').value.trim(), date=document.getElementById('rm-date').value;
+  if(!what||!date){ alert('Fill in what it is and the date.'); return; }
+  reminders.push({id:'m'+Date.now().toString(36),type:document.getElementById('rm-type').value,what,date,days:+document.getElementById('rm-days').value,done:false});
+  document.getElementById('rm-what').value=''; document.getElementById('rm-date').value='';
+  persist(); renderReminders(); toast('Reminder added ✓');
+}
+function renderReminders(){
+  const e=v=>String(v||'').replace(/</g,'&lt;');
+  const list=[...reminders].sort((a,b)=>(a.done-b.done)||a.date.localeCompare(b.date));
+  document.querySelector('#rm-table tbody').innerHTML=list.map(r=>{ const s=remindState(r);
+    const when=r.done?'<span class="text-muted">done</span>':s.d<0?`<b style="color:var(--danger)">${-s.d} days ago</b>`:s.d===0?'<b style="color:var(--danger)">today</b>':s.due?`<b style="color:#b45309">in ${s.d} days</b>`:`in ${s.d} days`;
+    return `<tr style="${r.done?'opacity:.55':''}"><td>${isoToUS(r.date)}</td><td>${e(r.type)}</td><td>${e(r.what)}</td><td>${when}</td>
+      <td style="white-space:nowrap">${r.done?'':`<button class="btn btn-secondary btn-sm" onclick="remindDone('${r.id}')">✓ Done</button> `}<button class="btn btn-secondary btn-sm" onclick="remindDel('${r.id}')">✕</button></td></tr>`; }).join('')||'<tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px">No reminders yet. Add lease end dates, insurance renewals, inspections…</td></tr>';
+  updateRemindCount();
+}
+function remindDone(id){ const r=reminders.find(x=>x.id===id); if(r){ r.done=true; persist(); renderReminders(); } }
+function remindDel(id){ if(!confirm('Delete this reminder?')) return; reminders=reminders.filter(x=>x.id!==id); persist(); renderReminders(); }
+function updateRemindCount(){ const n=reminders.filter(r=>remindState(r).due).length, el=document.getElementById('remind-count'); if(el){ el.textContent=n; el.style.display=n?'':'none'; } }
+function renderRemindBanner(){
+  const el=document.getElementById('dash-remind'); if(!el) return; updateRemindCount();
+  const due=reminders.filter(r=>remindState(r).due).sort((a,b)=>a.date.localeCompare(b.date)); if(!due.length){ el.innerHTML=''; return; }
+  const e=v=>String(v||'').replace(/</g,'&lt;');
+  el.innerHTML=`<div class="card" style="margin-bottom:20px;border-left:4px solid #dc2626"><div class="card-body" style="padding:12px 18px">
+    <b>🔔 Coming up</b>${due.map(r=>{ const s=remindState(r); return `<div style="margin-top:6px">${e(r.type)}: ${e(r.what)} — ${isoToUS(r.date)} <span class="text-muted">(${s.d<0?-s.d+' days ago':s.d===0?'today':'in '+s.d+' days'})</span></div>`; }).join('')}
+    <div style="margin-top:8px"><a href="#" onclick="event.preventDefault();document.querySelector('[data-page=reminders]').click()">Open reminders →</a></div></div></div>`;
+}
 
 // ── Reconciliation report, laid out like QuickBooks ──
 function recReportData(bankId,end){

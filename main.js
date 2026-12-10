@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
 const path = require('path')
 const https = require('https')
 const fs = require('fs')
@@ -78,6 +78,8 @@ try {
   [void][Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics,ContentType=WindowsRuntime]
   [void][Windows.Graphics.Imaging.BitmapTransform,Windows.Graphics,ContentType=WindowsRuntime]
   [void][Windows.Storage.Streams.InMemoryRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+  [void][Windows.Storage.Streams.IRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+  [void][Windows.Storage.FileAccessMode,Windows.Storage,ContentType=WindowsRuntime]
   $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage([Windows.Globalization.Language]::new('en-US'))
   if(-not $engine){ $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages() }
   if(-not $engine){ "E\`tNO_OCR_LANGUAGE"; exit 0 }
@@ -85,24 +87,33 @@ try {
   if($Width -gt $max){ $Width=$max }
   "I\`tmax=$max width=$Width"
   $file=Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Pdf)) ([Windows.Storage.StorageFile])
-  $doc=Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
-  "I\`tpages=$($doc.PageCount)"
-  for($p=0;$p -lt $doc.PageCount;$p++){
-    $page=$doc.GetPage($p)
-    $stream=[Windows.Storage.Streams.InMemoryRandomAccessStream]::new()
-    $opt=[Windows.Data.Pdf.PdfPageRenderOptions]::new(); $opt.DestinationWidth=[uint32]$Width
-    AwaitAct ($page.RenderToStreamAsync($stream,$opt))
+  $isPdf=$Pdf.ToLower().EndsWith('.pdf')
+  if($isPdf){ $doc=Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument]); $pages=$doc.PageCount } else { $pages=1 }
+  "I\`tpages=$pages"
+  for($p=0;$p -lt $pages;$p++){
+    if($isPdf){
+      $page=$doc.GetPage($p)
+      $stream=[Windows.Storage.Streams.InMemoryRandomAccessStream]::new()
+      $opt=[Windows.Data.Pdf.PdfPageRenderOptions]::new(); $opt.DestinationWidth=[uint32]$Width
+      AwaitAct ($page.RenderToStreamAsync($stream,$opt))
+    } else {
+      # a photo: read it as it is, or shrunk so it is no wider than the scanner allows
+      $stream=Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+    }
     $dec=Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
-    $H=[int]$dec.PixelHeight; $W=[int]$dec.PixelWidth
+    # photos from a phone are often stored sideways with a note to turn them: use the turned size
+    $H=[int]$dec.OrientedPixelHeight; $W=[int]$dec.OrientedPixelWidth; $sc=1.0; $rw=[int]$dec.PixelWidth; $rh=[int]$dec.PixelHeight
+    if(-not $isPdf -and $W -gt $max){ $sc=$max/$W; $W=[int]($W*$sc); $H=[int]($H*$sc); $rw=[int]($rw*$sc); $rh=[int]($rh*$sc) }
     # the text scanner takes pictures up to $max pixels tall, so tall pages are read in overlapping strips
     $tile=$max; $ov=140; $top=0
     while($top -lt $H){
       $h=[Math]::Min($tile,$H-$top)
       $tr=[Windows.Graphics.Imaging.BitmapTransform]::new()
+      if($sc -lt 1){ $tr.ScaledWidth=[uint32]$rw; $tr.ScaledHeight=[uint32]$rh }
       $b=New-Object Windows.Graphics.Imaging.BitmapBounds
       $b.X=0; $b.Y=[uint32]$top; $b.Width=[uint32]$W; $b.Height=[uint32]$h
       $tr.Bounds=$b
-      $bmp=Await ($dec.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,[Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied,$tr,[Windows.Graphics.Imaging.ExifOrientationMode]::IgnoreExifOrientation,[Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+      $bmp=Await ($dec.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,[Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied,$tr,[Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation,[Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
       $res=Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
       $lo= if($top -eq 0){ -1 } else { $top + $ov/2 }
       $hi= if($top+$h -ge $H){ $H+1 } else { $top + $h - $ov/2 }
@@ -116,9 +127,10 @@ try {
   }
 } catch { "E\`t$($_.Exception.Message)" }
 `
-ipcMain.handle('read-pdf', async (event, bytes, width) => {
+ipcMain.handle('read-pdf', async (event, bytes, width, ext) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lb-pdf-'))
-  const pdf = path.join(tmp, 'statement.pdf'), ps1 = path.join(tmp, 'read.ps1')
+  const e = /^(pdf|jpg|jpeg|png|bmp|tif|tiff|gif|heic)$/i.test(ext || '') ? ext.toLowerCase() : 'pdf'
+  const pdf = path.join(tmp, 'document.' + e), ps1 = path.join(tmp, 'read.ps1')
   try {
     fs.writeFileSync(pdf, Buffer.from(bytes))
     fs.writeFileSync(ps1, '﻿' + PS_READ_PDF, 'utf8')
@@ -194,6 +206,23 @@ ipcMain.handle('backup-clear-extra', async () => { const s = readSettings(); del
 let backedUpOnQuit = false
 app.on('before-quit', () => { if (!backedUpOnQuit) { backedUpOnQuit = true; try { doBackup() } catch (e) {} } })
 app.whenReady().then(() => { setTimeout(() => { try { const l = readSettings().lastBackup; if (!l || Date.now() - new Date(l.when) > 20 * 3600 * 1000) doBackup() } catch (e) {} }, 15000) })
+
+// ── Attachments (pictures of bills), kept in Attachments\<company> next to the app ──
+const ATT_DIR = path.join(__dirname, 'Attachments')
+ipcMain.handle('att-save', async (event, bytes, company, name) => {
+  try {
+    const dir = path.join(ATT_DIR, safeId(company) || 'atlas'); fs.mkdirSync(dir, { recursive: true })
+    const clean = String(name || 'bill').replace(/[^A-Za-z0-9 ._-]/g, '_').slice(-80)
+    const file = path.join(dir, new Date().toISOString().slice(0, 10) + ' ' + Date.now().toString(36) + ' ' + clean)
+    fs.writeFileSync(file, Buffer.from(bytes))
+    return { ok: true, rel: path.relative(__dirname, file) }
+  } catch (e) { return { ok: false, msg: e.message } }
+})
+ipcMain.handle('att-open', async (event, rel) => {
+  const file = path.resolve(__dirname, String(rel || ''))
+  if (!file.startsWith(ATT_DIR) || !fs.existsSync(file)) return { ok: false, msg: 'That picture is not there anymore.' }
+  const err = await shell.openPath(file); return { ok: !err, msg: err }
+})
 
 ipcMain.handle('check-update', async () => {
   const UPDATE_URL = 'https://raw.githubusercontent.com/anagnospaul-code/landlordbooks/main/index.html'
