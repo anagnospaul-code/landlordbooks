@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron')
 const path = require('path')
 const https = require('https')
 const fs = require('fs')
@@ -222,6 +222,53 @@ ipcMain.handle('att-open', async (event, rel) => {
   const file = path.resolve(__dirname, String(rel || ''))
   if (!file.startsWith(ATT_DIR) || !fs.existsSync(file)) return { ok: false, msg: 'That picture is not there anymore.' }
   const err = await shell.openPath(file); return { ok: !err, msg: err }
+})
+
+
+// ── Check email: a small window signs in to Gmail through the Atlas Google setup (read-only) and hands the
+//    chosen bills and bank statements to LandlordBooks. Served from localhost, which that setup accepts. ──
+const http = require('http')
+let mailServer = null, mailPort = 0, mailWin = null
+function startMailServer () {
+  if (mailServer) return Promise.resolve(mailPort)
+  return new Promise(resolve => {
+    mailServer = http.createServer((req, res) => {
+      if (req.url.split('?')[0] === '/lb-mail.html') {
+        try { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(fs.readFileSync(path.join(__dirname, 'lb-mail.html'))) } catch (e) { res.writeHead(500); res.end('missing') }
+      } else { res.writeHead(404); res.end() }
+    })
+    mailServer.listen(0, '127.0.0.1', () => { mailPort = mailServer.address().port; resolve(mailPort) })
+  })
+}
+ipcMain.handle('mail-open', async () => {
+  if (mailWin && !mailWin.isDestroyed()) { mailWin.focus(); return { ok: true } }
+  const port = await startMailServer()
+  const ses = session.fromPartition('persist:lbmail')
+  // Google won't sign in inside a window that calls itself "Electron", so this window looks like plain Chrome
+  ses.setUserAgent(ses.getUserAgent().replace(/\s*Electron\/\S+/, '').replace(/\s*landlordbooks\/\S+/i, ''))
+  mailWin = new BrowserWindow({ width: 980, height: 760, parent: win, title: 'Check email', autoHideMenuBar: true,
+    webPreferences: { session: ses, preload: path.join(__dirname, 'mail-preload.js'), contextIsolation: true, nodeIntegration: false } })
+  mailWin.webContents.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { session: ses } } }))
+  mailWin.loadURL(`http://localhost:${port}/lb-mail.html`)
+  mailWin.on('closed', () => { mailWin = null })
+  return { ok: true }
+})
+ipcMain.handle('mail-config', async () => {
+  let firebase = null
+  try { firebase = JSON.parse(fs.readFileSync(path.join(__dirname, 'lb-firebase.json'), 'utf8')) } catch (e) {}
+  const s = readSettings()
+  return { firebase, accounts: s.mailAccounts || [], seen: s.mailSeen || [] }
+})
+ipcMain.handle('mail-remember', async (event, a) => {
+  const s = readSettings(); a = String(a || '').trim(); if (!a) return { ok: false }
+  s.mailAccounts = [a, ...(s.mailAccounts || []).filter(x => x.toLowerCase() !== a.toLowerCase())].slice(0, 5); writeSettings(s); return { ok: true }
+})
+ipcMain.handle('mail-deliver', async (event, item) => { if (win && !win.isDestroyed()) win.webContents.send('mail-file', item); return { ok: true } })
+ipcMain.handle('mail-finish', async (event, keys) => {
+  const s = readSettings(); s.mailSeen = [...new Set([...(s.mailSeen || []), ...(keys || [])])].slice(-3000); writeSettings(s)
+  if (win && !win.isDestroyed()) win.webContents.send('mail-done', (keys || []).length)
+  if (mailWin && !mailWin.isDestroyed()) mailWin.close()
+  return { ok: true }
 })
 
 ipcMain.handle('check-update', async () => {

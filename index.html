@@ -337,7 +337,7 @@
           <input type="month" id="repeat-month" style="width:auto;padding:5px 8px;border:1px solid var(--border);border-radius:var(--radius-sm)">
           <button class="btn btn-secondary btn-sm" onclick="writeRepeatingBills(document.getElementById('repeat-month').value,true)">Write them up</button>
           <span class="text-muted text-sm" id="repeat-note"></span>
-          <span style="margin-left:auto"><button class="btn btn-secondary btn-sm" onclick="document.getElementById('bill-file').click()">📷 Add a bill (photo or PDF)</button>
+          <span style="margin-left:auto"><button class="btn btn-secondary btn-sm" onclick="checkEmail()">📧 Check email</button> <button class="btn btn-secondary btn-sm" onclick="document.getElementById('bill-file').click()">📷 Add a bill (photo or PDF)</button>
           <input type="file" id="bill-file" accept=".pdf,.jpg,.jpeg,.png,.heic,.tif,.tiff,.bmp" multiple style="display:none" onchange="addBills(this.files);this.value=''"></span>
         </div>
         <div class="card-body" style="padding-top:10px">
@@ -490,6 +490,9 @@
         <div class="card-body">
           
           <div id="import-checklist" style="margin-bottom:16px"></div>
+          <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+            <button class="btn btn-primary" onclick="checkEmail()">📧 Check email for bills &amp; bank statements</button>
+            <span class="text-muted text-sm">Signs in to your Gmail the same way Atlas does, shows what it found, and you pick what comes in.</span></div>
           <div class="import-zone" id="import-zone" onclick="document.getElementById('smart-file').click()">
             <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <div style="font-weight:600;margin-bottom:4px">Click to choose files</div>
@@ -3198,6 +3201,27 @@ function renderRemindBanner(){
   el.innerHTML=`<div class="card" style="margin-bottom:20px;border-left:4px solid #dc2626"><div class="card-body" style="padding:12px 18px">
     <b>🔔 Coming up</b>${due.map(r=>{ const s=remindState(r); return `<div style="margin-top:6px">${e(r.type)}: ${e(r.what)} — ${isoToUS(r.date)} <span class="text-muted">(${s.d<0?-s.d+' days ago':s.d===0?'today':'in '+s.d+' days'})</span></div>`; }).join('')}
     <div style="margin-top:8px"><a href="#" onclick="event.preventDefault();document.querySelector('[data-page=reminders]').click()">Open reminders →</a></div></div></div>`;
+}
+
+
+// ═══ Check email: bills and bank statements from Gmail, through the same reader as dropped files ═══
+let mailBatch=[];
+function checkEmail(){
+  if(!(window.landlordAPI&&window.landlordAPI.mailOpen)){ alert('Checking email needs the newest LandlordBooks — close it and open it again.'); return; }
+  mailBatch=[]; window.landlordAPI.mailOpen();
+}
+if(window.landlordAPI&&window.landlordAPI.onMailFile){
+  window.landlordAPI.onMailFile(item=>{
+    try{ const bin=atob(item.b64), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+      mailBatch.push(new File([u8],item.name,{type:item.type||''})); toast(`Got ${item.name} from email`); }catch(e){}
+  });
+  window.landlordAPI.onMailDone(async n=>{
+    const files=mailBatch; mailBatch=[];
+    if(!files.length) return;
+    document.querySelector('[data-page="import"]').click();
+    toast(`Reading ${files.length} file${files.length>1?'s':''} from email…`);
+    await smartImport(files);
+  });
 }
 
 // ── Reconciliation report, laid out like QuickBooks ──

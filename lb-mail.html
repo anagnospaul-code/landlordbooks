@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>LandlordBooks — Check email</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<style>
+body{font:14px/1.45 -apple-system,Segoe UI,Arial,sans-serif;margin:0;background:#f0f2f5;color:#111}
+header{background:#1e3a8a;color:#fff;padding:14px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header b{font-size:16px} select,button,input{font:inherit;padding:7px 10px;border-radius:7px;border:1px solid #cbd5e1}
+button{background:#2563eb;color:#fff;border:0;cursor:pointer} button.g{background:#fff;color:#111;border:1px solid #cbd5e1} button:disabled{opacity:.5}
+main{padding:16px 20px} .row{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #e2e8f0;border-radius:9px;padding:9px 12px;margin-bottom:7px}
+.row input{width:19px;height:19px;margin-top:2px} .m{color:#64748b;font-size:12.5px} .tag{font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-left:6px}
+.st{background:#dbeafe;color:#1e40af} .bl{background:#fef3c7;color:#92400e} #msg{margin:8px 0;color:#334155}
+</style></head><body>
+<header><b>📧 Bring in bills &amp; bank statements from email</b>
+  <input id="acct" list="accts" placeholder="Gmail address" style="width:240px"><datalist id="accts"></datalist>
+  <select id="days"><option value="7">last 7 days</option><option value="31" selected>last month</option><option value="92">last 3 months</option><option value="365">last year</option></select>
+  <button id="go">Look in this email</button>
+  <span style="margin-left:auto"><button class="g" id="close">Close</button></span></header>
+<main><div id="msg">Type the Gmail address the bills and statements come to, then click <b>Look in this email</b>. Google asks you to sign in (the same as in Atlas). LandlordBooks can only <b>read</b> mail — never send or delete.</div><div id="list"></div>
+<div id="foot" style="display:none;position:sticky;bottom:0;background:#f0f2f5;padding:10px 0"><button id="send">Bring the ticked ones into LandlordBooks</button> <label class="m"><input type="checkbox" id="showSeen"> show ones already brought in</label></div></main>
+<script>
+const $=id=>document.getElementById(id), B=window.lbBridge;
+if(!B){ document.body.innerHTML='<p style="padding:30px">Open this from LandlordBooks (Import → Check email).</p>'; throw 0; }
+let cfg=null, rows=[], tok=null, tokAcct='';
+const esc=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const say=h=>$('msg').innerHTML=h;
+(async()=>{ cfg=await B.config(); if(!cfg.firebase){ say('LandlordBooks is missing the Google settings file (lb-firebase.json).'); $('go').disabled=true; return; }
+  $('accts').innerHTML=(cfg.accounts||[]).map(a=>`<option value="${esc(a)}">`).join(''); if(cfg.accounts&&cfg.accounts[0]) $('acct').value=cfg.accounts[0];
+  firebase.initializeApp(cfg.firebase); })();
+async function token(acct){
+  if(tok&&tokAcct===acct) return tok;
+  const p=new firebase.auth.GoogleAuthProvider(); p.addScope('https://www.googleapis.com/auth/gmail.readonly'); p.setCustomParameters({login_hint:acct,prompt:'select_account'});
+  const r=await firebase.auth().signInWithPopup(p);
+  if((r.user.email||'').toLowerCase()!==acct.toLowerCase()) throw new Error('You signed in as '+r.user.email+' — pick '+acct+' in the Google window.');
+  tok=r.credential.accessToken; tokAcct=acct; return tok;
+}
+async function gm(path){ for(let t=0;t<4;t++){ const r=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/'+path,{headers:{Authorization:'Bearer '+tok}}); if(r.ok) return r.json();
+  const x=await r.text(); if(r.status===429&&t<3){ await new Promise(z=>setTimeout(z,1500*(t+1))); continue; } if(r.status===401){ tok=null; } throw new Error('Gmail said '+r.status+': '+x.slice(0,160)); } }
+const hd=(m,n)=>((m.payload.headers||[]).find(h=>h.name.toLowerCase()===n)||{}).value||'';
+function parts(p,out=[]){ if(!p) return out; if(p.filename&&p.body&&p.body.attachmentId&&/\.(pdf|jpe?g|png|heic|tiff?)$/i.test(p.filename)) out.push({name:p.filename,id:p.body.attachmentId,type:p.mimeType,size:p.body.size}); (p.parts||[]).forEach(x=>parts(x,out)); return out; }
+const isStmt=s=>/statement|alma ?bank|flagstar|account summary|\bbank\b/i.test(s), isBill=s=>/bill|invoice|receipt|amount due|con ?ed|spectrum|verizon|national grid|payment due|past due/i.test(s);
+$('go').onclick=async()=>{
+  const acct=$('acct').value.trim(), days=$('days').value; if(!/@/.test(acct)){ say('Type the Gmail address first.'); return; }
+  $('go').disabled=true; $('list').innerHTML=''; $('foot').style.display='none';
+  try{ say('Signing in to Google…'); await token(acct); B.rememberAccount(acct);
+    say('Looking for emails with attachments…');
+    const q=`has:attachment (filename:pdf OR filename:jpg OR filename:jpeg OR filename:png) newer_than:${days}d -in:sent -in:chats`;
+    let ids=[], pt=''; do{ const l=await gm('messages?maxResults=100&q='+encodeURIComponent(q)+(pt?'&pageToken='+pt:'')); ids=ids.concat((l.messages||[]).map(m=>m.id)); pt=l.nextPageToken||''; }while(pt&&ids.length<300);
+    rows=[]; let n=0;
+    for(const id of ids){ n++; if(n%10===0) say(`Reading ${n} of ${ids.length} emails…`);
+      const m=await gm('messages/'+id+'?format=full'); const subj=hd(m,'subject'), from=hd(m,'from').replace(/<.*>/,'').replace(/"/g,'').trim()||hd(m,'from');
+      parts(m.payload).forEach(a=>{ const txt=subj+' '+a.name+' '+from; const kind=isStmt(txt)?'statement':isBill(txt)?'bill':'';
+        const key=acct+'|'+id+'|'+a.name; rows.push({acct,msgId:id,key,from,subj,date:new Date(+m.internalDate),att:a,kind,seen:(cfg.seen||[]).includes(key)}); }); }
+    rows.sort((a,b)=>b.date-a.date); draw();
+  }catch(e){ say('<b style="color:#b91c1c">'+esc(e.message||e)+'</b>'+(/popup|blocked|closed/i.test(e.message||'')?' — click <b>Look in this email</b> again.':'')); }
+  finally{ $('go').disabled=false; }
+};
+function draw(){
+  const show=$('showSeen').checked, list=rows.filter(r=>show||!r.seen);
+  say(list.length?`Found <b>${list.length}</b> attachments. Bank statements and bills are ticked for you — untick anything that isn't for the books. Nothing goes into your books until you approve it in LandlordBooks.`:'No new attachments in that time.');
+  $('list').innerHTML=list.map(r=>`<label class="row"><input type="checkbox" data-k="${esc(r.key)}" ${r.kind&&!r.seen?'checked':''}><span style="flex:1"><b>${esc(r.from)}</b> · ${esc(r.subj)}${r.kind==='statement'?'<span class="tag st">bank statement</span>':r.kind==='bill'?'<span class="tag bl">bill</span>':''}${r.seen?' <span class="m">(already brought in)</span>':''}
+    <div class="m">${r.date.toLocaleDateString()} · ${esc(r.att.name)} · ${Math.round((r.att.size||0)/1024)} KB</div></span></label>`).join('');
+  $('foot').style.display=list.length?'':'none';
+}
+$('showSeen').onchange=draw;
+$('send').onclick=async()=>{
+  const keys=[...document.querySelectorAll('[data-k]')].filter(c=>c.checked).map(c=>c.dataset.k), pick=rows.filter(r=>keys.includes(r.key));
+  if(!pick.length){ say('Tick at least one.'); return; } $('send').disabled=true;
+  try{ let n=0; for(const r of pick){ say(`Getting ${++n} of ${pick.length}: ${esc(r.att.name)}…`); await token(r.acct);
+      const j=await gm(`messages/${r.msgId}/attachments/${r.att.id}`); const b64=j.data.replace(/-/g,'+').replace(/_/g,'/');
+      await B.deliver({key:r.key,name:r.att.name.replace(/[^A-Za-z0-9 ._()-]/g,'_'),type:r.att.type,b64,from:r.from,subj:r.subj,date:r.date.toISOString()}); }
+    await B.finish(pick.map(r=>r.key));
+  }catch(e){ say('<b style="color:#b91c1c">Stopped: '+esc(e.message||e)+'</b>'); $('send').disabled=false; }
+};
+$('close').onclick=()=>B.finish([]);
+</script></body></html>
