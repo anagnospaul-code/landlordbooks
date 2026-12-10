@@ -4,5 +4,6 @@ contextBridge.exposeInMainWorld('landlordAPI', {
   dataLoad:    (id) => ipcRenderer.invoke('data-load', id),
   dataSave:    (data, id) => ipcRenderer.invoke('data-save', data, id),
   coList:      () => ipcRenderer.invoke('co-list'),
-  coSaveList:  (list) => ipcRenderer.invoke('co-save-list', list)
+  coSaveList:  (list) => ipcRenderer.invoke('co-save-list', list),
+  readPdf:     (bytes, width) => ipcRenderer.invoke('read-pdf', bytes, width)
 })

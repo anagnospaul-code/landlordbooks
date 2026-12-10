@@ -151,6 +151,10 @@
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
         Chart of Accounts
       </div>
+      <div class="nav-item" data-page="approve" data-title="To approve">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M3 7h6M3 12h4M3 17h8"/></svg>
+        To approve <span id="approve-count" style="display:none;margin-left:auto;background:var(--warning,#d97706);color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:1px 7px"></span>
+      </div>
       <div class="nav-item" data-page="reconcile">
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
         Reconciliation
@@ -263,6 +267,20 @@
     </div>
 
     <!-- RECONCILIATION -->
+    <div class="page" id="page-approve">
+      <div class="card">
+        <div class="card-header"><span>From your bank statements — not in your books yet</span>
+          <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" id="approve-all-btn" onclick="approveAllReady()">✓ Approve all that are ready</button></div></div>
+        <div class="card-body" style="padding-top:10px">
+          <div class="text-muted text-sm" style="margin-bottom:12px">LandlordBooks wrote these from the bank statement. Check the name and the account, then click <strong>Approve</strong> to put it in your books (already marked as cleared). <strong>Skip</strong> leaves it out.</div>
+          <datalist id="dl-approve-payees"></datalist>
+          <div class="tbl-wrap"><table id="approve-table" style="font-size:13px">
+            <thead><tr><th>Date</th><th>What the bank says</th><th>Pay to / Received from</th><th>Account</th><th>Check #</th><th style="text-align:right">Amount</th><th></th></tr></thead>
+            <tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+
     <div class="page" id="page-reconcile">
 
       <!-- RECONCILIATION HISTORY -->
@@ -405,9 +423,9 @@
           <div class="import-zone" id="import-zone" onclick="document.getElementById('smart-file').click()">
             <svg width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" style="margin:0 auto 10px;display:block;opacity:.4"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <div style="font-weight:600;margin-bottom:4px">Click to choose files</div>
-            <div class="text-muted text-sm">or drag and drop them here · QuickBooks Journal, cleared checks, or bank statements</div>
+            <div class="text-muted text-sm">or drag and drop them here · QuickBooks files, or bank statements as <b>PDF</b> (emailed or scanned)</div>
           </div>
-          <input type="file" id="smart-file" accept=".csv" multiple style="display:none" onchange="smartImport(this.files);this.value=''">
+          <input type="file" id="smart-file" accept=".csv,.pdf" multiple style="display:none" onchange="smartImport(this.files);this.value=''">
           <input type="file" id="csv-file" accept=".csv" style="display:none" onchange="handleCSV(this)">
           <input type="file" id="cleared-file" accept=".csv" style="display:none" onchange="handleClearedCSV(this)">
           <div id="smart-plan" style="display:none;margin-top:16px"></div>
@@ -612,6 +630,7 @@ let transactions = lsLoad(KEYS.txns) || seedTxns();
 let accounts     = lsLoad(KEYS.accounts) || seedAccounts();
 let properties   = lsLoad(KEYS.properties) || ['Atlas Management — All Properties'];
 let statements   = []; // bank statements reconciled in LandlordBooks
+let pending      = []; // entries written from bank statements, waiting for approval
 // ── Companies: Atlas keeps its own file; each other company has its own book ──
 let companies=[{id:'atlas',name:'Atlas Management Realty Corp'}];
 let currentCo=(()=>{ try{ return localStorage.getItem('lb-current-co')||'atlas'; }catch(e){ return 'atlas'; } })();
@@ -627,8 +646,10 @@ async function persist(){
   await idbSave(idbKey('accounts'), accounts);
   await idbSave(idbKey('properties'), properties);
   await idbSave(idbKey('statements'), statements);
+  await idbSave(idbKey('pending'), pending);
+  updateApproveCount();
   if(window.landlordAPI && window.landlordAPI.dataSave){
-    try { await window.landlordAPI.dataSave({ company:coName(), transactions, accounts, properties, statements }, currentCo); } catch(e) {}
+    try { await window.landlordAPI.dataSave({ company:coName(), transactions, accounts, properties, statements, pending }, currentCo); } catch(e) {}
   }
 }
 
@@ -667,6 +688,7 @@ async function loadFromFile(){
   } else currentCo='atlas';
   if(!companies.some(c=>c.id===currentCo)) currentCo='atlas';
   if(currentCo!=='atlas'){ transactions=[]; accounts=[]; properties=[]; statements=[]; }
+  pending=[];
   let saved=null;
   try { saved = await idbLoad(idbKey('transactions')); } catch(e){ console.log('IndexedDB load error:', e); }
   let fileData=null;
@@ -684,6 +706,7 @@ async function loadFromFile(){
       if(accts && accts.length) accounts = accts;
       if(props) properties = props;
       const sts = await idbLoad(idbKey('statements')); if(sts) statements = sts;
+      const pd = await idbLoad(idbKey('pending')); if(pd) pending = pd;
     } catch(e){}
   } else if(fileCount > 0 || (fileData && Array.isArray(fileData.accounts) && fileData.accounts.length)){
     const d = fileData;
@@ -691,13 +714,14 @@ async function loadFromFile(){
     if(d.accounts && d.accounts.length > 0) accounts = d.accounts;
     if(Array.isArray(d.properties)) properties = d.properties;
     if(Array.isArray(d.statements)) statements = d.statements;
+    if(Array.isArray(d.pending)) pending = d.pending;
     try{
       await idbSave(idbKey('transactions'), transactions);
       await idbSave(idbKey('accounts'), accounts);
       await idbSave(idbKey('properties'), properties);
     }catch(e){}
   }
-  setCoLabels();
+  setCoLabels(); updateApproveCount();
   renderDashboard();
   if(transactions.length) toast(`${coName()}: ${transactions.length.toLocaleString()} lines loaded ✓`);
 }
@@ -731,7 +755,7 @@ async function createCompany(){
   try{ await window.landlordAPI.coSaveList(companies); }catch(e){}
   document.getElementById('co-modal').style.display='none';
   currentCo=id; try{ localStorage.setItem('lb-current-co',id); }catch(e){}
-  transactions=[]; accounts=[]; properties=[]; statements=[]; ledgerOpen=new Set();
+  transactions=[]; accounts=[]; properties=[]; statements=[]; pending=[]; ledgerOpen=new Set();
   await persist(); setCoLabels();
   document.querySelector('[data-page="import"]').click();
   toast(`${name} added ✓ — now drop its QuickBooks files in the box`);
@@ -871,7 +895,7 @@ document.querySelectorAll('.nav-item').forEach(el=>{
     document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
     el.classList.add('active');
     currentPage = el.dataset.page;
-    document.getElementById('page-title').textContent = el.textContent.trim();
+    document.getElementById('page-title').textContent = el.dataset.title || el.textContent.trim();
     document.getElementById('page-'+currentPage).classList.add('active');
     renderPage(currentPage);
   });
@@ -879,6 +903,7 @@ document.querySelectorAll('.nav-item').forEach(el=>{
 
 function renderPage(p){
   if(p==='import') renderImportChecklist();
+  if(p==='approve') renderApprove();
   if(p==='dashboard') renderDashboard();
   if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
   if(p==='accounts') renderAccounts();
@@ -2216,7 +2241,12 @@ const dayDiff=(a,b)=>Math.round((new Date(a)-new Date(b))/86400000);
 function matchStatement(st, txns){
   let bl=txns.filter(t=>isBankLine(t)); const alma=bl.filter(t=>/alma/i.test(acctName(t.account))); if(alma.length) bl=alma; txns=bl;
   const used=new Set(); const matches=[]; let pending=[];
-  const pool=t=>!used.has(t);
+  // an entry already matched to another statement, or cleared long before this one, can't be used again
+  // (unless it is dated inside this statement's month and outside the other statement's month — then the earlier match was wrong)
+  const inPer=(d,a,b)=>a&&b&&d>a&&d<=b;
+  const takenElsewhere=t=>{ if(!t.stmt||t.stmt===st.end) return false; if(!inPer(t.date,st.start,st.end)) return true;
+    const o=statements.find(x=>x.end===t.stmt); return inPer(t.date,o?o.start:prevMonthEnd(t.stmt),t.stmt); };
+  const pool=t=>!used.has(t)&&!takenElsewhere(t)&&!(t.cleared&&!t.stmt&&st.start&&t.date<st.start&&dayDiff(st.start,t.date)>45);
   const bankChecks=new Set(st.items.filter(i=>i.check).map(i=>i.check));
   const near=(it,t,lo,hi)=>{ const d=dayDiff(it.date,t.date); return d<=hi&&d>=lo; };
   const pick=(it,c)=>{ c.sort((a,b)=>Math.abs(dayDiff(it.date,a.date))-Math.abs(dayDiff(it.date,b.date))); return c[0]; };
@@ -2253,12 +2283,13 @@ function statementLabel(st){ const d=new Date(st.end+'T12:00:00'); return d.toLo
 function applyStatement(st, txns, record){
   const r=matchStatement(st, txns);
   const bankName=r.matches.length?acctName(r.matches[0].t.account):'ALMA BANK';
-  r.matches.forEach(m=>{ m.t.cleared=true; m.t.reconciled=true; m.t.bank=bankName; m.t.stmt=st.end; });
+  r.matches.forEach(m=>{ m.t.cleared=true; m.t.reconciled=true; m.t.bank=bankName; m.t.stmt=st.end; if(m.it&&m.it.desc&&!/^check \d+$/i.test(m.it.desc)) m.t.bankDesc=m.it.desc; });
   if(record){
     statements=statements.filter(x=>!(x.account===st.account&&x.end===st.end));
     statements.push({company:st.company,account:st.account,bank:bankName,start:st.start,end:st.end,begin:st.begin,endBal:st.endBal,
       items:st.items.length,matched:r.matches.length,notes:[...new Set(r.matches.filter(m=>m.note).map(m=>m.note))],bankOnly:r.bankOnly.map(i=>({date:i.date,desc:i.desc,amount:i.amount})),applied:new Date().toISOString().slice(0,10)});
     statements.sort((a,b)=>a.end.localeCompare(b.end));
+    makeDrafts(st, r.bankOnly, bankName);
   }
   return {...r, bankName};
 }
@@ -2271,7 +2302,7 @@ function statementPlanHtml(p){
   const notes=[...new Set(r.matches.filter(m=>m.note).map(m=>m.note))];
   if(notes.length) h+=`<div style="margin-top:6px;color:#b45309"><strong>Worth a look:</strong></div>`+notes.map(x=>`<div style="padding-left:12px">• ${x}</div>`).join('');
   if(p.prior) h+=`<div class="text-muted">This statement was already reconciled on ${p.prior.applied}. Applying again just refreshes it.</div>`;
-  if(r.bankOnly.length) h+=`<div style="margin-top:6px;color:#b45309"><strong>In the bank but not in your books (${r.bankOnly.length})</strong> — enter these in your books:</div>`+
+  if(r.bankOnly.length) h+=`<div style="margin-top:6px;color:#b45309"><strong>In the bank but not in your books (${r.bankOnly.length})</strong> — LandlordBooks will write these up for you to approve under <strong>To approve</strong>:</div>`+
     r.bankOnly.map(i=>`<div style="padding-left:12px">${fmtD(i.date)} · ${i.desc} · ${i.amount<0?'-':'+'}${usd(i.amount)}</div>`).join('');
   if(r.outstanding.length) h+=`<div style="margin-top:6px"><strong>Outstanding</strong> (in your books, not yet through the bank): `+
     r.outstanding.slice(0,8).map(t=>`${fmtD(t.date)} ${t.desc} ${usd(t.amount)}`).join(' · ')+(r.outstanding.length>8?` … +${r.outstanding.length-8} more`:'')+`</div>`;
@@ -2293,7 +2324,10 @@ function detectKind(text){
 async function smartImport(fileList){
   const files=[...fileList]; if(!files.length) return;
   const items=[];
-  for(const f of files){ const text=await readText(f); items.push({name:f.name,text,kind:detectKind(text)}); }
+  for(const f of files){
+    if(/\.pdf$/i.test(f.name)){ items.push(await readStatementPdf(f)); continue; }
+    const text=await readText(f); items.push({name:f.name,text,kind:detectKind(text)});
+  }
   const order={transactions:0,accounts:0.5,cleared:1,statement:2};
   items.sort((a,b)=>order[a.kind]-order[b.kind]); // transactions first, then reconciliation, then statements
   // Dry run on a copy so nothing changes until Paul clicks Apply
@@ -2322,12 +2356,16 @@ async function smartImport(fileList){
       if(!list.length){ plan.push({...it,error:'Could not read the account list in this file.'}); continue; }
       const r=applyAccountTypes(list,accounts,true);
       plan.push({...it,acc:list.length,changed:r.changed+r.added,accChanged:r.changed,accAdded:r.added});
+    } else if(it.kind==='pdf-error'){
+      plan.push({...it,error:it.error}); continue;
     } else if(it.kind==='statement'){
-      const st=parseStatementFile(it.text);
+      const st=it.st||parseStatementFile(it.text);
       if(!st.end||!st.items.length){ plan.push({...it,error:'Could not read this statement file.'}); continue; }
+      if(st.company&&!sameCompany(st.company,coName())){ plan.push({...it,error:`This statement is for <strong>${st.company}</strong> (account ····${st.account}), but you have <strong>${coName()}</strong> open. Switch to that company at the top left, then drop it in again.`}); continue; }
       const prior=statements.find(x=>x.account===st.account&&x.end===st.end);
       const r=applyStatement(st, preview, false);
-      plan.push({...it,st,r,prior,changed:r.matches.filter(m=>!m.already).length+(prior?0:1)});
+      const newDrafts=r.bankOnly.filter(i=>!pending.some(d=>d.key===`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`)).length;
+      plan.push({...it,st,r,prior,newDrafts,changed:r.matches.filter(m=>!m.already).length+(prior?0:1)+newDrafts});
     } else {
       const before=new Map(preview.map(t=>[t,!!t.reconciled]));
       const r=applyClearedHistory(it.text, preview);
@@ -2367,7 +2405,9 @@ async function applySmartImport(){
     } else if(it.kind==='accounts'){
       applyAccountTypes(parseQBAccountList(it.text),accounts,false);
     } else if(it.kind==='statement'){
-      const st=parseStatementFile(it.text); applyStatement(st, transactions, true); stmtDone.push(statementLabel(st));
+      if(it.error) continue;
+      const st=it.st||parseStatementFile(it.text); if(st.company&&!sameCompany(st.company,coName())) continue;
+      applyStatement(st, transactions, true); stmtDone.push(statementLabel(st));
     } else {
       const r=applyClearedHistory(it.text); if(!r.error){ last=r; }
     }
@@ -2376,7 +2416,7 @@ async function applySmartImport(){
   renderDashboard(); renderImportChecklist();
   if(last) showClearedHistory(last);
   toast(`Done ✓ ${added?added+' new transactions added. ':''}${last?'Reconciliation updated. ':''}${stmtDone.length?stmtDone.join(', ')+' reconciled.':''}`);
-  if(stmtDone.length){ document.querySelector('[data-page=reconcile]').click(); }
+  if(stmtDone.length){ document.querySelector(pending.length?'[data-page=approve]':'[data-page=reconcile]').click(); }
 }
 
 
@@ -2563,6 +2603,183 @@ th{text-align:left;border-bottom:1.5px solid #000;font-size:8.5pt;padding:2px 4p
   const TD=g.reduce((s,x)=>s+x.dr,0), TC=g.reduce((s,x)=>s+x.cr,0);
   csv+=['TOTAL','','','','','','','',TD.toFixed(2),TC.toFixed(2),''].map(csvq).join(',')+'\n';
   downloadCSV(csv,`GeneralLedger_${coTag()}_${tag}.csv`);
+}
+
+// ── Reading a bank statement from the words Windows' text scanner found on each page ──
+// words: [{p:page,x,y,h,t:text}] → lines of text laid out like the page
+function wordsToText(words){
+  const out=[]; const pages=[...new Set(words.map(w=>w.p))].sort((a,b)=>a-b);
+  pages.forEach(pg=>{
+    const ws=words.filter(w=>w.p===pg).map(w=>({...w,yc:w.y+w.h/2})).sort((a,b)=>a.yc-b.yc);
+    const hs=ws.map(w=>w.h).sort((a,b)=>a-b), mh=hs[Math.floor(hs.length/2)]||20;
+    const rows=[];
+    ws.forEach(w=>{ const r=rows[rows.length-1]; if(r&&Math.abs(w.yc-r.yc)<mh*0.55){ r.ws.push(w); r.yc=(r.yc*(r.ws.length-1)+w.yc)/r.ws.length; } else rows.push({yc:w.yc,ws:[w]}); });
+    rows.forEach(r=>{ r.ws.sort((a,b)=>a.x-b.x); let s='', end=null;
+      r.ws.forEach(w=>{ if(end!==null){ const gap=w.x-end; s+=gap>mh*1.6?'    ':' '; } s+=w.t; end=w.x+(w.w||w.t.length*mh*0.5); });
+      out.push(s); });
+  });
+  return out.join('\n');
+}
+const ST_MONEY='\\$?\\s?(\\d{1,3}(?:[ ,.]\\d{3})*\\.\\d{2}|\\.\\d{2})';
+function stMoney(s){ s=String(s).replace(/[$ ,]/g,''); const n=(s.match(/\./g)||[]).length; if(n>1){ let k=n-1; s=s.replace(/\./g,m=>k-->0?'':m); } return Math.round((parseFloat(s)||0)*100)/100; }
+function parseStatementText(text){
+  const MON={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
+  const d8=s=>{ const m=String(s||'').match(/([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})/); if(!m||!MON[m[1].toLowerCase()]) return ''; return `${m[3]}-${String(MON[m[1].toLowerCase()]).padStart(2,'0')}-${m[2].padStart(2,'0')}`; };
+  const st={items:[]};
+  let m=text.match(/This statement:\s*([A-Za-z]+ \d{1,2}, ?\d{4})/); st.end=m?d8(m[1]):'';
+  m=text.match(/Last statement:\s*([A-Za-z]+ \d{1,2}, ?\d{4})/); st.start=m?d8(m[1]):'';
+  m=text.match(/Account number\s+X+\s?(\d{4})/i); st.account=m?m[1]:'';
+  m=text.match(/^\s*\d?\s*([A-Z][A-Z&.' ]+?\b(?:CORP|LLC|INC|CO)\b\.?)/m); st.company=m?m[1].replace(/\s+/g,' ').trim():'';
+  const grab=lab=>{ const r=text.match(new RegExp(lab+'\\s+'+ST_MONEY,'i')); return r?stMoney(r[1]):null; };
+  st.begin=grab('Beginning balance'); st.endBal=grab('Ending balance'); const adds=grab('Total additions'), subs=grab('Total subtractions');
+  const endY=st.end?+st.end.slice(0,4):new Date().getFullYear(), endM=st.end?+st.end.slice(5,7):12;
+  const full=md=>{ const mo=+md.slice(0,2), dy=+md.slice(3,5); const y=mo>endM?endY-1:endY; return `${y}-${String(mo).padStart(2,'0')}-${String(dy).padStart(2,'0')}`; };
+  let sec=null, last=null;
+  text.split(/\r?\n/).forEach(raw=>{
+    const line=raw.replace(/\s+$/,''), s=line.trim(); if(!s) return; const u=s.toUpperCase();
+    if(u==='CHECKS'){ sec='check'; return; }
+    if(['DEBITS','OTHER DEBITS','WITHDRAWALS'].includes(u)){ sec='debit'; return; }
+    if(['CREDITS','DEPOSITS','OTHER CREDITS','DEPOSITS AND ADDITIONS'].includes(u)){ sec='credit'; return; }
+    if(/^(DAILY BALANCE|OVERDRAFT|THANK YOU)/.test(u)){ sec=null; return; }
+    if(!sec) return;
+    if(sec==='check'){
+      const re=new RegExp('(\\d{3,6})\\s*\\*?\\s+(\\d{2}-\\d{2})\\s+'+ST_MONEY,'g'); let k;
+      while((k=re.exec(line))) st.items.push({date:full(k[2]),out:true,amount:stMoney(k[3]),check:k[1],desc:'Check '+k[1]});
+      return;
+    }
+    const r=line.match(new RegExp('^\\s*(\\d{2}-\\d{2})\\s+(.*?)\\s+'+ST_MONEY+'\\s*$'));
+    if(r){ last={date:full(r[1]),out:sec!=='credit',amount:stMoney(r[3]),check:'',desc:r[2].trim().replace(/^[^A-Za-z0-9]+|['‘’`"]+$/g,''),n:0}; st.items.push(last); return; }
+    if(last&&s.length<60&&!/\b[A-Z][a-z]*,? N[Yy] \d{5}|\d{5}(-\d{4})?\b.*\d|Alma Bank|Direct inquiries|NOTICE|Page\s*\d|\bDate\b|Subtractions|Additions|Description|^ATLAS|X{4,}|^[A-Z][a-z]+ \d{1,2}, \d{4}$|^\d+$|Skip in check/.test(s)){
+      let extra=s.replace(/\s+\d{6,}$/,'').replace(/\s+(DEBITS|CREDITS)$/,'').trim();
+      if(extra&&last.n<1){ last.desc+=' — '+extra.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()); last.n++; }
+    }
+  });
+  const r2=v=>Math.round(v*100)/100;
+  const sub=r2(st.items.filter(i=>i.out).reduce((a,i)=>a+i.amount,0)), add=r2(st.items.filter(i=>!i.out).reduce((a,i)=>a+i.amount,0));
+  st.problems=[];
+  if(st.begin==null||st.endBal==null) st.problems.push('could not find the beginning and ending balances');
+  if(subs!=null&&Math.abs(sub-subs)>0.005) st.problems.push(`withdrawals read as ${sub.toFixed(2)} but the statement says ${subs.toFixed(2)}`);
+  if(adds!=null&&Math.abs(add-adds)>0.005) st.problems.push(`deposits read as ${add.toFixed(2)} but the statement says ${adds.toFixed(2)}`);
+  if(st.begin!=null&&st.endBal!=null&&Math.abs(r2(st.begin+add-sub)-st.endBal)>0.005) st.problems.push(`balance doesn't add up: ${st.begin.toFixed(2)} + ${add.toFixed(2)} − ${sub.toFixed(2)} ≠ ${st.endBal.toFixed(2)}`);
+  // same shape as a LandlordBooks statement file: money out is negative
+  st.items=st.items.map(i=>({date:i.date,desc:i.desc,check:i.check,amount:i.out?-i.amount:i.amount})).sort((a,b)=>a.date.localeCompare(b.date)||String(a.check).localeCompare(String(b.check)));
+  st.balances=!st.problems.length;
+  return st;
+}
+
+
+function sameCompany(a,b){
+  const w=x=>String(x||'').toLowerCase().replace(/\b(corp|corporation|llc|inc|co|company|the)\b|[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  const A=w(a), B=new Set(w(b)); if(!A.length||!B.size) return true;
+  const both=A.filter(x=>B.has(x)).length; return both/Math.max(A.length,B.size)>=0.75;
+}
+// Read a statement PDF with Windows' own PDF reader + text scanner, and check it against the statement's totals
+async function readStatementPdf(f){
+  const name=f.name;
+  if(!(window.landlordAPI&&window.landlordAPI.readPdf)) return {name,kind:'pdf-error',error:'Reading PDFs needs the newest LandlordBooks — close it and open it again.'};
+  const bytes=new Uint8Array(await f.arrayBuffer());
+  let best=null, why='';
+  for(const width of [2550,2000]){
+    toast(`Reading ${name}… (about ${Math.max(10,Math.round(bytes.length/40000))} seconds)`);
+    const r=await window.landlordAPI.readPdf(bytes,width);
+    if(r.errors&&r.errors.some(e=>/NO_OCR_LANGUAGE/.test(e))) return {name,kind:'pdf-error',error:'Windows has no English text scanner installed. In Windows Settings → Time & Language → Language, add English (United States), then try again.'};
+    if(!r.ok){ why=(r.errors||[]).join(' ').slice(0,300); continue; }
+    const st=parseStatementText(wordsToText(r.words)); st.mode='pdf'+width;
+    if(!best||st.problems.length<best.problems.length) best=st;
+    if(!st.problems.length) break;
+  }
+  if(!best) return {name,kind:'pdf-error',error:'Could not read this PDF.'+(why?' ('+why+')':'')};
+  if(!best.end||!best.items.length) return {name,kind:'pdf-error',error:'This PDF doesn\'t look like a bank statement LandlordBooks knows yet.'};
+  if(best.problems.length) return {name,kind:'pdf-error',st:best,error:`Read it, but the numbers don't add up, so nothing was used: ${best.problems.join('; ')}. A clearer scan usually fixes this.`};
+  return {name,kind:'statement',st:best};
+}
+
+// ── To approve: entries written from the bank statement, waiting for the landlord's OK ──
+function guessFromBank(desc,out){
+  buildPayees();
+  const d=String(desc||'').toLowerCase();
+  if(/interest/.test(d)){ const a=accounts.find(x=>x.type==='income'&&/interest/i.test(x.name)); return {name:'Interest',account:a?a.id:''}; }
+  if(/service charge|monthly fee|maintenance fee|\bfee\b/.test(d)){ const a=accounts.find(x=>x.type==='expense'&&/bank|service charge|fee/i.test(x.name)); return {name:'Bank fee',account:a?a.id:''}; }
+  const norm=x=>String(x||'').toLowerCase().replace(/^(preauthorized|pre-auth|ach|pos|online|mobile)\s*(wd|withdrawal|debit|payment|pmt)?\s*[—-]?\s*/,'').replace(/[^a-z]/g,'');
+  const key=norm(desc);
+  if(key.length>=4){
+    const seen=new Map();
+    transactions.forEach(t=>{ if(!t.bankDesc||norm(t.bankDesc)!==key||!t.txn) return;
+      const o=transactions.find(x=>x.txn===t.txn&&x!==t&&!isBankAcct(x.account)); if(!o) return;
+      const k=o.account+'|'+(t.name||''); seen.set(k,{n:(seen.get(k)||{n:0}).n+1,account:o.account,name:t.name||''}); });
+    const top=[...seen.values()].sort((a,b)=>b.n-a.n)[0]; if(top) return {name:top.name,account:top.account};
+  }
+  const stop=new Set(['preauthorized','withdrawal','deposit','online','transfer','payment','debit','credit','check','mobile','ach','pos','purchase','from','to','the','and','inc','llc','corp','bank','pmt','web','ppd','ccd','id','of','ny','new','york']);
+  const words=d.replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>=4&&!stop.has(w));
+  let best=null,score=0;
+  payeeInfo.forEach(p=>{ const n=p.name.toLowerCase(); const acct=out?p.outAcct:p.inAcct; if(!acct) return;
+    const nc=n.replace(/[^a-z]/g,''), dc=d.replace(/[^a-z]/g,'');
+    let hit=words.filter(w=>n.includes(w)||nc.includes(w)).length;
+    if(!hit&&nc.length>=5&&dc.includes(nc.slice(0,5))) hit=1;          // "Con Ed of NY" ↔ "Con Edison"
+    const sc=hit*10+Math.min(p.n,9);
+    if(hit&&sc>score){ score=sc; best=p; } });
+  return best?{name:best.name,account:out?best.outAcct:best.inAcct}:{name:'',account:''};
+}
+function makeDrafts(st,bankOnly,bankName){
+  const bank=accounts.find(a=>a.name===bankName)||accounts.find(a=>isBankAcct(a));
+  (bankOnly||[]).forEach(i=>{
+    const key=`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`;
+    if(pending.some(d=>d.key===key)) return;
+    const out=i.amount<0, g=guessFromBank(i.desc,out);
+    pending.push({id:'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),key,stmt:st.end,bank:bank?bank.id:'',date:i.date,bankDesc:i.desc,check:i.check||'',
+      amount:Math.round(Math.abs(i.amount)*100)/100,out,name:g.name,account:g.account});
+  });
+}
+function updateApproveCount(){ const el=document.getElementById('approve-count'); if(!el) return; el.textContent=pending.length; el.style.display=pending.length?'':'none'; }
+function renderApprove(){
+  buildPayees();
+  document.getElementById('dl-approve-payees').innerHTML=[...payeeInfo.values()].sort((a,b)=>b.n-a.n).slice(0,500).map(p=>`<option value="${p.name.replace(/"/g,'&quot;')}">`).join('');
+  const opts=(sel,out)=>{ const grp=(l,list)=>list.length?`<optgroup label="${l}">`+list.sort((a,b)=>a.name.localeCompare(b.name)).map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${a.name}</option>`).join('')+'</optgroup>':'';
+    const real=accounts.filter(a=>!isBankAcct(a)); const main=real.filter(a=>a.type===(out?'expense':'income'));
+    return '<option value="">— pick an account —</option>'+grp(out?'Expenses':'Income',main)+grp('Other accounts',real.filter(a=>!main.includes(a))); };
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const rows=[...pending].sort((a,b)=>a.date.localeCompare(b.date));
+  document.querySelector('#approve-table tbody').innerHTML=rows.map(d=>`<tr data-id="${d.id}">
+    <td style="white-space:nowrap">${isoToUS(d.date)}</td>
+    <td class="text-muted" style="max-width:260px">${e(d.bankDesc)}<div style="font-size:11px">${acctName(d.bank)} · statement ${isoToUS(d.stmt)}</div></td>
+    <td><input type="text" list="dl-approve-payees" value="${e(d.name)}" placeholder="${d.out?'Who was paid':'Who paid'}" style="width:100%;min-width:160px" onchange="draftSet('${d.id}','name',this.value)"></td>
+    <td><select style="min-width:170px" onchange="draftSet('${d.id}','account',this.value)">${opts(d.account,d.out)}</select></td>
+    <td><input type="text" value="${e(d.check)}" style="width:70px" onchange="draftSet('${d.id}','check',this.value)"></td>
+    <td class="amount ${d.out?'debit':'credit'}" style="text-align:right;white-space:nowrap">${d.out?'-':'+'}${fmt(d.amount)}</td>
+    <td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="approveDraft('${d.id}')">Approve</button> <button class="btn btn-secondary btn-sm" onclick="skipDraft('${d.id}')">Skip</button></td>
+  </tr>`).join('')||'<tr><td colspan="7" class="text-muted" style="text-align:center;padding:28px">Nothing waiting. When you drop in a bank statement, anything on it that isn\'t in your books shows up here.</td></tr>';
+  const ready=pending.filter(d=>d.account).length, btn=document.getElementById('approve-all-btn');
+  btn.textContent=`✓ Approve all that are ready (${ready})`; btn.disabled=!ready;
+}
+function draftSet(id,k,v){
+  const d=pending.find(x=>x.id===id); if(!d) return; d[k]=v.trim?v.trim():v;
+  if(k==='name'&&!d.account){ const p=payeeInfo.get(d.name.toLowerCase()); const a=p&&(d.out?p.outAcct:p.inAcct); if(a){ d.account=a; renderApprove(); } }
+  persist(); if(k==='account') renderApprove();
+}
+function postDraft(d){
+  const tx='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), name=d.name||d.bankDesc;
+  const base={txn:tx,qbType:d.out?'Check':'Deposit',date:d.date,ref:d.check||'',name,memo:d.name&&d.bankDesc!==d.name?d.bankDesc:'',desc:name,property:'',amount:d.amount};
+  transactions.push({...base,id:tx+'-1',account:d.account,type:d.out?'debit':'credit',cleared:false,reconciled:false});
+  transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:true,reconciled:true,stmt:d.stmt});
+  const st=statements.find(x=>x.end===d.stmt&&(!x.bank||x.bank===acctName(d.bank)));
+  if(st){ st.matched=(st.matched||0)+1; st.bankOnly=(st.bankOnly||[]).filter(b=>!(b.date===d.date&&Math.abs(Math.abs(b.amount)-d.amount)<0.005)); }
+  pending=pending.filter(x=>x.id!==d.id);
+}
+async function approveDraft(id){
+  const d=pending.find(x=>x.id===id); if(!d) return;
+  if(!d.account){ alert('Pick the account first (what it was for).'); return; }
+  if(!d.bank){ alert('No bank account found for this item.'); return; }
+  postDraft(d); await persist(); renderApprove(); toast(`Added ✓ ${d.name||d.bankDesc} ${fmt(d.amount)}`);
+}
+async function approveAllReady(){
+  const ready=pending.filter(d=>d.account&&d.bank); if(!ready.length) return;
+  if(!confirm(`Add these ${ready.length} entries to your books?\n\n`+ready.slice(0,15).map(d=>`${isoToUS(d.date)}  ${d.name||d.bankDesc}  ${fmt(d.amount)}  → ${acctName(d.account)}`).join('\n')+(ready.length>15?`\n…and ${ready.length-15} more`:''))) return;
+  ready.forEach(postDraft); await persist(); renderApprove(); toast(`${ready.length} entries added ✓`);
+}
+async function skipDraft(id){
+  const d=pending.find(x=>x.id===id); if(!d) return;
+  if(!confirm(`Leave this out of your books?\n\n${isoToUS(d.date)}  ${d.bankDesc}  ${fmt(d.amount)}`)) return;
+  pending=pending.filter(x=>x.id!==id); await persist(); renderApprove();
 }
 
 // ── Reconciliation report, laid out like QuickBooks ──
