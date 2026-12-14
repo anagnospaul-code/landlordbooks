@@ -147,7 +147,7 @@ ipcMain.handle('read-pdf', async (event, bytes, width, ext) => {
     })
     if (out.err) errors.push(out.err)
     if (out.stderr.trim()) errors.push(out.stderr.trim().slice(0, 500))
-    try { fs.writeFileSync(path.join(__dirname, 'pdf-read-log.txt'), [new Date().toISOString(), 'width ' + width, ...info, ...errors, 'words ' + words.length, ...words.slice(0, 60).map(w => JSON.stringify(w))].join('\n')) } catch (e) {}
+    try { fs.writeFileSync(path.join(__dirname, 'pdf-read-log.txt'), [new Date().toISOString(), 'width ' + width, ...info, ...errors, 'words ' + words.length, ...words.map(w => JSON.stringify(w))].join('\n')) } catch (e) {}
     return { ok: words.length > 0, words, info, errors }
   } catch (e) {
     return { ok: false, words: [], info: [], errors: [e.message] }
@@ -208,6 +208,12 @@ ipcMain.handle('pdf-pages', async (event, rel, width) => {
     return { ok: pages.length > 0, pages, errors }
   } catch (e) { return { ok: false, pages: [], errors: [e.message] } }
   finally { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch (e) {} }
+})
+
+// pdf.js (Mozilla, Apache 2.0) reads the text already inside a downloaded PDF — exact, no scanning
+ipcMain.handle('lib-src', async (event, name) => {
+  if (!['pdf.min.mjs', 'pdf.worker.min.mjs'].includes(name)) return ''
+  try { return fs.readFileSync(path.join(__dirname, 'lib', name), 'utf8') } catch (e) { return '' }
 })
 
 // ── Automatic backups: a copy of every company's books, kept in Backups\Auto (last 30),

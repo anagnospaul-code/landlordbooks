@@ -2846,13 +2846,53 @@ function sameCompany(a,b){
   const A=w(a), B=new Set(w(b)); if(!A.length||!B.size) return true;
   const both=A.filter(x=>B.has(x)).length; return both/Math.max(A.length,B.size)>=0.75;
 }
-// Read a statement PDF with Windows' own PDF reader + text scanner, and check it against the statement's totals
+// The text already inside a downloaded PDF (bank statements from online banking have it): exact, no scanning.
+// Returns words like the scanner's, laid out on a page 2000 wide.
+let _pdfjs=null;
+async function loadPdfjs(){
+  if(_pdfjs) return _pdfjs;
+  if(!(window.landlordAPI&&window.landlordAPI.libSrc)) return null;
+  const src=await window.landlordAPI.libSrc('pdf.min.mjs'), wsrc=await window.landlordAPI.libSrc('pdf.worker.min.mjs');
+  if(!src||!wsrc) return null;
+  const lib=await import(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  try{ lib.GlobalWorkerOptions.workerPort=new Worker(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})),{type:'module'}); }
+  catch(e){ lib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})); }
+  _pdfjs=lib; return lib;
+}
+async function pdfTextWords(bytes,W){
+  W=W||2000;
+  const lib=await loadPdfjs(); if(!lib) return null;
+  const doc=await lib.getDocument({data:bytes.slice(0),isEvalSupported:false,useSystemFonts:false}).promise;
+  const words=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const page=await doc.getPage(p); const v1=page.getViewport({scale:1}); const sc=W/v1.width; const vp=page.getViewport({scale:sc});
+    const tc=await page.getTextContent();
+    tc.items.forEach(it=>{ const str=String(it.str||'').replace(/\s+/g,' ').trim(); if(!str) return;
+      const [x,y]=vp.convertToViewportPoint(it.transform[4],it.transform[5]);
+      const h=Math.max(8,Math.hypot(it.transform[2],it.transform[3])*sc), w=(it.width||str.length*h*0.5)*sc;
+      // split runs into words, keeping their place on the line
+      const parts=str.split(' '); let cx=x; const per=w/Math.max(1,str.length);
+      parts.forEach(t=>{ if(t) words.push({p:p-1,x:Math.round(cx),y:Math.round(y-h),w:Math.round(t.length*per),h:Math.round(h),t}); cx+=(t.length+1)*per; });
+    });
+  }
+  try{ doc.destroy(); }catch(e){}
+  return words;
+}
+// Read a statement PDF: first the text inside it (exact), then Windows' own PDF reader + text scanner for paper scans
 async function readStatementPdf(f){
   const name=f.name;
   if(!(window.landlordAPI&&window.landlordAPI.readPdf)) return {name,kind:'pdf-error',error:'Reading PDFs needs the newest LandlordBooks — close it and open it again.'};
   const bytes=new Uint8Array(await f.arrayBuffer());
   let best=null, why='', lastWords=null;
-  for(const width of [2550,2000]){
+  try{
+    const tw=await pdfTextWords(bytes,2000);
+    if(tw&&tw.length>40){
+      const tx=wordsToText(tw); const st=parseStatementText(tx); st.mode='text2000'; st._words=tw;
+      if(st.end&&st.items.length&&!st.problems.length) best=st;
+      else if(!st.end&&!/beginning balance|ending balance|statement period/i.test(tx)) lastWords=tw;
+    }
+  }catch(e){ console.warn('pdf text',e); }
+  for(const width of (best?[]:[2550,2000])){
     toast(`Reading ${name}… (about ${Math.max(10,Math.round(bytes.length/40000))} seconds)`);
     const r=await window.landlordAPI.readPdf(bytes,width);
     if(r.errors&&r.errors.some(e=>/NO_OCR_LANGUAGE/.test(e))) return {name,kind:'pdf-error',error:'Windows has no English text scanner installed. In Windows Settings → Time & Language → Language, add English (United States), then try again.'};
