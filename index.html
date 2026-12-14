@@ -2828,7 +2828,10 @@ function parseFlagstarText(text){
     if(/item\(s\)\s+totaling|^Date\s+Desc|Check\s+Nbr|Indicates skipped|Statement Ending|Page\s+\d+\s+of/i.test(s)){ last=null; return; }
     if(sec==='check'){
       const re=new RegExp('(\\d{3,7})\\s*[*•·]?\\s+'+D+'\\s+'+ST_MONEY,'g'); let k;
-      while((k=re.exec(line))) st.items.push({date:iso(k[2]),out:true,amount:stMoney(k[3]),check:k[1],desc:'Check '+k[1]});
+      let any=false; while((k=re.exec(line))){ any=true; st.items.push({date:iso(k[2]),out:true,amount:stMoney(k[3]),check:k[1],desc:'Check '+k[1]}); }
+      // a check whose number the scan lost: the date and amount still count
+      const re2=new RegExp('(?:^|\\s{2,}|\\$[\\d,]+\\.\\d{2}\\s+)'+D+'\\s+'+ST_MONEY,'g'); let q;
+      while((q=re2.exec(line))){ const before=line.slice(0,q.index+q[0].indexOf(q[1])); const tail=before.match(/(\d{3,7})\s*[*•·]?\s*$/); if(tail) continue; st.items.push({date:iso(q[1]),out:true,amount:stMoney(q[2]),check:'',desc:'Check (number not readable)'}); }
       return;
     }
     const r=line.match(new RegExp('^\\s*'+D+'\\s+(.*?)\\s+'+ST_MONEY+'\\s*$'));
@@ -2904,6 +2907,12 @@ async function loadPdfjs(){
   if(!(window.landlordAPI&&window.landlordAPI.libSrc)) return null;
   const src=await window.landlordAPI.libSrc('pdf.min.mjs'), wsrc=await window.landlordAPI.libSrc('pdf.worker.min.mjs');
   if(!src||!wsrc) return null;
+  // LandlordBooks runs on Chrome 120; pdf.js reads streams with "for await", which arrived in Chrome 124
+  if(typeof ReadableStream!=='undefined'&&!ReadableStream.prototype[Symbol.asyncIterator]){
+    ReadableStream.prototype.values=function({preventCancel=false}={}){ const reader=this.getReader();
+      return { next(){ return reader.read(); }, async return(v){ if(!preventCancel){ try{ await reader.cancel(v); }catch(e){} } try{ reader.releaseLock(); }catch(e){} return {done:true,value:v}; }, [Symbol.asyncIterator](){ return this; } }; };
+    ReadableStream.prototype[Symbol.asyncIterator]=ReadableStream.prototype.values;
+  }
   // run pdf.js on the page itself (a background worker can't start from a local app page)
   const wmod=await import(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})));
   globalThis.pdfjsWorker=wmod;
@@ -2942,7 +2951,7 @@ async function readStatementPdf(f){
       if(st.end&&st.items.length&&!st.problems.length) best=st;
       else if(!st.end&&!/beginning balance|ending balance|statement period/i.test(tx)) lastWords=tw;
     }
-  }catch(e){ console.warn('pdf text',e); }
+  }catch(e){ console.warn('pdf text',e); window._pdfTextErr=String(e&&e.message||e); }
   for(const width of (best?[]:[2550,2000])){
     toast(`Reading ${name}… (about ${Math.max(10,Math.round(bytes.length/40000))} seconds)`);
     const r=await window.landlordAPI.readPdf(bytes,width);
@@ -2962,7 +2971,7 @@ async function readStatementPdf(f){
     best.ocrW=W; best.marks=(best._words||[]).filter(w=>/\d/.test(w.t)&&w.t.length<=18).map(w=>[w.p,w.x,w.y,w.w||0,w.h,w.t]);
   }
   delete best._words;
-  if(best.problems.length) return {name,kind:'pdf-error',st:best,error:`Read it, but the numbers don't add up, so nothing was used: ${best.problems.join('; ')}. A clearer scan usually fixes this.`};
+  if(best.problems.length) return {name,kind:'pdf-error',st:best,error:`Read it, but the numbers don't add up, so nothing was used: ${best.problems.join('; ')}. A clearer scan usually fixes this.${window._pdfTextErr?` (Exact reading didn't work: ${window._pdfTextErr})`:''}`};
   return {name,kind:'statement',st:best};
 }
 
