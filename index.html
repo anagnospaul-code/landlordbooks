@@ -2329,15 +2329,27 @@ function parseStatementFile(text){
   return st;
 }
 const dayDiff=(a,b)=>Math.round((new Date(a)-new Date(b))/86400000);
+// Which bank account in the books this statement belongs to
+function statementBank(st, txns){
+  txns=txns||transactions; const banks=accounts.filter(a=>isBankAcct(a));
+  const prior=statements.find(x=>x.account&&x.account===st.account&&x.bank); if(prior){ const a=banks.find(b=>b.name===prior.bank); if(a) return a; }
+  const hint=st.bankName==='Alma'?/alma/i:st.bankName==='Flagstar'?/flagstar|community|nycb/i:null;
+  if(hint){ const a=banks.filter(b=>hint.test(b.name)); if(a.length===1) return a[0]; }
+  if(st.account){ const a=banks.filter(b=>String(b.name+' '+(b.num||'')+' '+(b.desc||'')).includes(st.account)); if(a.length===1) return a[0]; }
+  const from=st.start?new Date(new Date(st.start)-90*86400000).toISOString().slice(0,10):'';
+  const n=new Map(); txns.forEach(t=>{ if(t.date>=from&&t.date<=(st.end||'9999')&&isBankLine(t)) n.set(t.account,(n.get(t.account)||0)+1); });
+  const top=[...n.entries()].sort((a,b)=>b[1]-a[1])[0];
+  return top?acctById(top[0]):(banks[0]||null);
+}
 function matchStatement(st, txns){
-  let bl=txns.filter(t=>isBankLine(t)); const alma=bl.filter(t=>/alma/i.test(acctName(t.account))); if(alma.length) bl=alma; txns=bl;
+  const sb=statementBank(st, txns); let bl=txns.filter(t=>isBankLine(t)); if(sb) bl=bl.filter(t=>t.account===sb.id); txns=bl;
   const used=new Set(); const matches=[]; let pending=[];
   // an entry already matched to another statement, or cleared long before this one, can't be used again
   // (unless it is dated inside this statement's month and outside the other statement's month — then the earlier match was wrong)
   const inPer=(d,a,b)=>a&&b&&d>a&&d<=b;
   const takenElsewhere=t=>{ if(!t.stmt||t.stmt===st.end) return false; if(!inPer(t.date,st.start,st.end)) return true;
     const o=statements.find(x=>x.end===t.stmt); return inPer(t.date,o?o.start:prevMonthEnd(t.stmt),t.stmt); };
-  const pool=t=>!used.has(t)&&!takenElsewhere(t)&&!(t.cleared&&!t.stmt&&st.start&&t.date<st.start&&dayDiff(st.start,t.date)>45);
+  const pool=t=>!used.has(t)&&!takenElsewhere(t)&&!(t.cleared&&!t.stmt&&st.start&&t.date<st.start&&(dayDiff(st.start,t.date)>45||(!/^\d{3,7}$/.test(String(t.ref||'').trim())&&dayDiff(st.start,t.date)>7)));
   const bankChecks=new Set(st.items.filter(i=>i.check).map(i=>i.check));
   const near=(it,t,lo,hi)=>{ const d=dayDiff(it.date,t.date); return d<=hi&&d>=lo; };
   const pick=(it,c)=>{ c.sort((a,b)=>Math.abs(dayDiff(it.date,a.date))-Math.abs(dayDiff(it.date,b.date))); return c[0]; };
@@ -2373,7 +2385,7 @@ function matchStatement(st, txns){
 function statementLabel(st){ const d=new Date(st.end+'T12:00:00'); return d.toLocaleString('en-US',{month:'long',year:'numeric'}); }
 function applyStatement(st, txns, record){
   const r=matchStatement(st, txns);
-  const bankName=r.matches.length?acctName(r.matches[0].t.account):'ALMA BANK';
+  const sb=statementBank(st, txns); const bankName=r.matches.length?acctName(r.matches[0].t.account):(sb?sb.name:'ALMA BANK');
   r.matches.forEach(m=>{ m.t.cleared=true; m.t.reconciled=true; m.t.bank=bankName; m.t.stmt=st.end; if(m.it&&m.it.desc&&!/^check \d+$/i.test(m.it.desc)) m.t.bankDesc=m.it.desc; });
   if(record){
     statements=statements.filter(x=>!(x.account===st.account&&x.end===st.end));
@@ -2387,7 +2399,8 @@ function applyStatement(st, txns, record){
 function statementPlanHtml(p){
   const {st,r}=p; const usd=v=>fmt(Math.abs(v));
   const fmtD=d=>{const [y,m,dd]=d.split('-'); return `${+m}/${+dd}/${y}`;};
-  let h=`<div><strong>Bank statement — ${st.company||'Alma Bank'} ····${st.account} — ${statementLabel(st)}</strong></div>
+  let h=`<div><strong>${st.bankName||'Bank'} statement — ${st.company||''} ····${st.account} — ${statementLabel(st)}</strong></div>
+   <div>Goes to your bank account: <strong>${r.bankName||''}</strong></div>
    <div>Beginning ${usd(st.begin)} → Ending ${usd(st.endBal)} ${st.balances?'<span style="color:#057a55">✓ statement adds up</span>':'<span style="color:var(--danger)">⚠ statement does not add up — check it</span>'}</div>
    <div><strong>${r.matches.length}</strong> of ${st.items.length} bank items matched your books${r.matches.some(m=>m.already)?` (${r.matches.filter(m=>m.already).length} were already reconciled)`:''}.</div>`;
   const notes=[...new Set(r.matches.filter(m=>m.note).map(m=>m.note))];
@@ -2458,7 +2471,7 @@ async function smartImport(fileList){
       if(st.company&&!sameCompany(st.company,coName())){ plan.push({...it,error:`This statement is for <strong>${st.company}</strong> (account ····${st.account}), but you have <strong>${coName()}</strong> open. Switch to that company at the top left, then drop it in again.`}); continue; }
       const prior=statements.find(x=>x.account===st.account&&x.end===st.end);
       const r=applyStatement(st, preview, false);
-      const newDrafts=r.bankOnly.filter(i=>!pending.some(d=>d.key===`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`)).length;
+      const _sk=new Map(); const newDrafts=r.bankOnly.filter(i=>{ const k0=`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`; const n=(_sk.get(k0)||0)+1; _sk.set(k0,n); const k=n>1?k0+'#'+n:k0; return !pending.some(d=>d.key===k); }).length;
       plan.push({...it,st,r,prior,newDrafts,changed:r.matches.filter(m=>!m.already).length+(prior?0:1)+newDrafts});
     } else {
       const before=new Map(preview.map(t=>[t,!!t.reconciled]));
@@ -2720,6 +2733,53 @@ function wordsToText(words){
 const ST_MONEY='\\$?\\s?(\\d{1,3}(?:[ ,.]\\d{3})*\\.\\d{2}|\\.\\d{2})';
 function stMoney(s){ s=String(s).replace(/[$ ,]/g,''); const n=(s.match(/\./g)||[]).length; if(n>1){ let k=n-1; s=s.replace(/\./g,m=>k-->0?'':m); } return Math.round((parseFloat(s)||0)*100)/100; }
 function parseStatementText(text){
+  if(/Statement\s+Ending\s+\d{2}\/\d{2}\/\d{4}/i.test(text)) return parseFlagstarText(text);
+  const _st=parseAlmaText(text); if(/alma\s*bank/i.test(text)) _st.bankName='Alma'; return _st;
+}
+// Flagstar (formerly NY Community Bank) business statements
+function parseFlagstarText(text){
+  const st={items:[],bankName:'Flagstar'};
+  const iso=s=>{ const m=String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m?`${m[3]}-${m[1]}-${m[2]}`:''; };
+  let m=text.match(/Statement\s+Ending\s+(\d{2}\/\d{2}\/\d{4})/i); st.end=m?iso(m[1]):'';
+  m=text.match(/X{4,}\s?(\d{4})/); st.account=m?m[1]:'';
+  m=text.match(/^\s*([A-Z][A-Z&.' ]+?\b(?:CORP|LLC|INC|CO)\b\.?)/m); st.company=m?m[1].replace(/\s+/g,' ').trim():'';
+  m=text.match(new RegExp('(\\d{2}\\/\\d{2}\\/\\d{4})\\s+Beginning\\s+Balance\\s+'+ST_MONEY,'i'));
+  if(m){ st.begin=stMoney(m[2]); const d=new Date(iso(m[1])+'T12:00:00'); d.setDate(d.getDate()-1); st.start=d.toISOString().slice(0,10); }
+  else { const b=text.match(new RegExp('Beginning\\s+Balance\\s+'+ST_MONEY,'i')); st.begin=b?stMoney(b[1]):null; st.start=st.end?st.end.slice(0,8)+'01':''; if(st.start){ const d=new Date(st.start+'T12:00:00'); d.setDate(d.getDate()-1); st.start=d.toISOString().slice(0,10); } }
+  m=text.match(new RegExp('Ending\\s+Balance\\s+'+ST_MONEY,'i')); st.endBal=m?stMoney(m[1]):null;
+  m=text.match(new RegExp('Credit\\(?s\\)?\\s+This\\s+Period\\s+'+ST_MONEY,'i')); const adds=m?stMoney(m[1]):null;
+  m=text.match(new RegExp('Debit\\(?s\\)?\\s+This\\s+Period\\s+'+ST_MONEY,'i')); const subs=m?stMoney(m[1]):null;
+  let sec=null, last=null;
+  const D='(\\d{2}\\/\\d{2}\\/\\d{4})';
+  text.split(/\r?\n/).forEach(raw=>{
+    const line=raw.replace(/\s+$/,''), s=line.trim(); if(!s) return;
+    const h=s.replace(/\s*\(continued\)\s*$/i,'').toUpperCase();
+    if(/^CHECKS\s+(CLEARED|PAID)$|^CHECKS$/.test(h)){ sec='check'; last=null; return; }
+    if(/^(DEPOSITS|ELECTRONIC CREDITS|OTHER CREDITS|CREDITS|INCOMING (FUNDS )?TRANSFERS?)$/.test(h)){ sec='credit'; last=null; return; }
+    if(/^(ELECTRONIC DEBITS|OTHER DEBITS|DEBITS|WITHDRAWALS|OUTGOING (FUNDS )?TRANSFERS?|SERVICE CHARGES|FEES)$/.test(h)){ sec='debit'; last=null; return; }
+    if(/^(DAILY (LEDGER )?BALANCES?|HOW TO BALANCE|ACCOUNT SUMMARY|SUMMARY OF ACCOUNTS)/.test(h)){ sec=null; last=null; return; }
+    if(!sec) return;
+    if(/item\(s\)\s+totaling|^Date\s+Desc|Check\s+Nbr|Indicates skipped|Statement Ending|Page\s+\d+\s+of/i.test(s)){ last=null; return; }
+    if(sec==='check'){
+      const re=new RegExp('(\\d{3,7})\\s*[*•·]?\\s+'+D+'\\s+'+ST_MONEY,'g'); let k;
+      while((k=re.exec(line))) st.items.push({date:iso(k[2]),out:true,amount:stMoney(k[3]),check:k[1],desc:'Check '+k[1]});
+      return;
+    }
+    const r=line.match(new RegExp('^\\s*'+D+'\\s+(.*?)\\s+'+ST_MONEY+'\\s*$'));
+    if(r){ last={date:iso(r[1]),out:sec!=='credit',amount:stMoney(r[3]),check:'',desc:r[2].trim().replace(/^[^A-Za-z0-9]+/,'').replace(/^External Withdrawal\s+/i,'').replace(/^External Deposit\s+/i,'').replace(/\s+/g,' ')}; st.items.push(last); return; }
+  });
+  const r2=v=>Math.round(v*100)/100;
+  const sub=r2(st.items.filter(i=>i.out).reduce((a,i)=>a+i.amount,0)), add=r2(st.items.filter(i=>!i.out).reduce((a,i)=>a+i.amount,0));
+  st.problems=[];
+  if(st.begin==null||st.endBal==null) st.problems.push('could not find the beginning and ending balances');
+  if(subs!=null&&Math.abs(sub-subs)>0.005) st.problems.push(`withdrawals read as ${sub.toFixed(2)} but the statement says ${subs.toFixed(2)}`);
+  if(adds!=null&&Math.abs(add-adds)>0.005) st.problems.push(`deposits read as ${add.toFixed(2)} but the statement says ${adds.toFixed(2)}`);
+  if(st.begin!=null&&st.endBal!=null&&Math.abs(r2(st.begin+add-sub)-st.endBal)>0.005) st.problems.push(`balance doesn't add up: ${st.begin.toFixed(2)} + ${add.toFixed(2)} − ${sub.toFixed(2)} ≠ ${st.endBal.toFixed(2)}`);
+  st.items=st.items.map(i=>({date:i.date,desc:i.desc,check:i.check,amount:i.out?-i.amount:i.amount})).sort((a,b)=>a.date.localeCompare(b.date)||String(a.check).localeCompare(String(b.check)));
+  st.balances=!st.problems.length;
+  return st;
+}
+function parseAlmaText(text){
   const MON={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
   const d8=s=>{ const m=String(s||'').match(/([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})/); if(!m||!MON[m[1].toLowerCase()]) return ''; return `${m[3]}-${String(MON[m[1].toLowerCase()]).padStart(2,'0')}-${m[2].padStart(2,'0')}`; };
   const st={items:[]};
@@ -2794,9 +2854,23 @@ async function readStatementPdf(f){
 }
 
 // ── To approve: entries written from the bank statement, waiting for the landlord's OK ──
-function guessFromBank(desc,out){
+function guessFromBank(desc,out,amount){
   buildPayees();
-  const d=String(desc||'').toLowerCase();
+  let d=String(desc||'').toLowerCase();
+  const mostUsed=(filter)=>{ const n=new Map(); transactions.forEach(t=>{ if(!t.txn||!isBankLine(t)||!filter(t)) return; const o=transactions.find(x=>x.txn===t.txn&&x!==t&&!isBankAcct(x.account)); if(o) n.set(o.account,(n.get(o.account)||0)+1); }); const top=[...n.entries()].sort((a,b)=>b[1]-a[1])[0]; return top?top[0]:''; };
+  // plain deposits: the account most deposits went to (usually Rental)
+  if(!out&&/^\W*deposit\W*$/.test(d)) return {name:'',account:mostUsed(t=>t.type==='debit'&&/deposit/i.test(t.qbType||''))};
+  // a tenant's check that bounced takes the rent back out
+  if(out&&/returned (check|item)|\bnsf\b/.test(d)){ const inc=mostUsed(t=>t.type==='debit'&&/deposit/i.test(t.qbType||'')); return {name:'Returned check (NSF)',account:inc}; }
+  // bank shorthand → the name used in the books
+  d=d.replace(/\bngrid\d*\b/g,'national grid').replace(/\bcon ed\b|\bcecony\b/g,'con edison').replace(/usataxpymt|\birs\b/g,'irs');
+  // same amount paid to the same payee recently (loan payments, rent, payroll)
+  if(amount){ const from=new Date(Date.now()-400*86400000).toISOString().slice(0,10); const hits=new Map();
+    transactions.forEach(t=>{ if(!t.txn||!isBankLine(t)||t.date<from||Math.abs(t.amount-amount)>0.005||t.type!==(out?'credit':'debit')||!t.name) return;
+      const o=transactions.find(x=>x.txn===t.txn&&x!==t&&!isBankAcct(x.account)); if(!o) return;
+      const k=o.account+'|'+t.name; hits.set(k,{n:(hits.get(k)||{n:0}).n+1,account:o.account,name:t.name}); });
+    const list=[...hits.values()].sort((a,b)=>b.n-a.n);
+    if(list.length&&(list.length===1||list[0].n>list[1].n)&&(list[0].n>=2||/loan|mortgage|payment/.test(d))) return {name:list[0].name,account:list[0].account}; }
   if(/interest/.test(d)){ const a=accounts.find(x=>x.type==='income'&&/interest/i.test(x.name)); return {name:'Interest',account:a?a.id:''}; }
   if(/service charge|monthly fee|maintenance fee|\bfee\b/.test(d)){ const a=accounts.find(x=>x.type==='expense'&&/bank|service charge|fee/i.test(x.name)); return {name:'Bank fee',account:a?a.id:''}; }
   const norm=x=>String(x||'').toLowerCase().replace(/^(preauthorized|pre-auth|ach|pos|online|mobile)\s*(wd|withdrawal|debit|payment|pmt)?\s*[—-]?\s*/,'').replace(/[^a-z]/g,'');
@@ -2809,22 +2883,26 @@ function guessFromBank(desc,out){
     const top=[...seen.values()].sort((a,b)=>b.n-a.n)[0]; if(top) return {name:top.name,account:top.account};
   }
   const stop=new Set(['preauthorized','withdrawal','deposit','online','transfer','payment','debit','credit','check','mobile','ach','pos','purchase','from','to','the','and','inc','llc','corp','bank','pmt','web','ppd','ccd','id','of','ny','new','york']);
-  const words=d.replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>=4&&!stop.has(w));
+  const words=d.replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>(w.length>=4||w==='irs')&&!stop.has(w));
   let best=null,score=0;
   payeeInfo.forEach(p=>{ const n=p.name.toLowerCase(); const acct=out?p.outAcct:p.inAcct; if(!acct) return;
     const nc=n.replace(/[^a-z]/g,''), dc=d.replace(/[^a-z]/g,'');
-    let hit=words.filter(w=>n.includes(w)||nc.includes(w)).length;
-    if(!hit&&nc.length>=5&&dc.includes(nc.slice(0,5))) hit=1;          // "Con Ed of NY" ↔ "Con Edison"
+    const mw=words.filter(w=>n.includes(w)||nc.includes(w)||(nc.length>=4&&w===nc));
+    let hit=mw.reduce((a,w)=>a+w.length,0)*3;
+    if(nc.length>=3&&words.includes(nc)) hit+=40;                        // the whole name is a word of the bank text
+    if(!hit&&nc.length>=5&&dc.includes(nc.slice(0,5))) hit=5;            // "Con Ed of NY" ↔ "Con Edison"
     const sc=hit*10+Math.min(p.n,9);
     if(hit&&sc>score){ score=sc; best=p; } });
   return best?{name:best.name,account:out?best.outAcct:best.inAcct}:{name:'',account:''};
 }
 function makeDrafts(st,bankOnly,bankName){
   const bank=accounts.find(a=>a.name===bankName)||accounts.find(a=>isBankAcct(a));
+  const seenK=new Map();
   (bankOnly||[]).forEach(i=>{
-    const key=`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`;
+    const k0=`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`; const nth=(seenK.get(k0)||0)+1; seenK.set(k0,nth);
+    const key=nth>1?k0+'#'+nth:k0;
     if(pending.some(d=>d.key===key)) return;
-    const out=i.amount<0, g=guessFromBank(i.desc,out);
+    const out=i.amount<0, g=guessFromBank(i.desc,out,Math.abs(i.amount));
     pending.push({id:'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),key,stmt:st.end,bank:bank?bank.id:'',date:i.date,bankDesc:i.desc,check:i.check||'',
       amount:Math.round(Math.abs(i.amount)*100)/100,out,name:g.name,account:g.account});
   });
