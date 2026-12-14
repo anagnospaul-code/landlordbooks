@@ -343,6 +343,7 @@
         <div class="card-body" style="padding-top:10px">
           <div class="text-muted text-sm" style="margin-bottom:12px">LandlordBooks wrote these up for you — from your bank statements, and 🔁 from the bills you pay every month. Check the name, the account and the amount, then click <strong>Approve</strong> to put it in your books. <strong>Skip</strong> leaves it out.</div>
           <datalist id="dl-approve-payees"></datalist>
+          <div id="approve-stmts"></div>
           <div class="tbl-wrap"><table id="approve-table" style="font-size:13px">
             <thead><tr><th>Date</th><th>What the bank says</th><th>Pay to / Received from</th><th>Account</th><th>Check #</th><th style="text-align:right">Amount</th><th></th></tr></thead>
             <tbody></tbody></table></div>
@@ -2335,7 +2336,7 @@ function renderRecHistory(){
   if(statements.length){
     h+=`<div style="font-weight:600;margin:16px 0 8px">Bank statements reconciled in LandlordBooks (${statements.length})</div>
       <div class="tbl-wrap"><table><thead><tr><th>Statement</th><th>Account</th><th style="text-align:right">Ending balance</th><th>Matched</th><th>Not in books</th><th>Reconciled on</th><th></th></tr></thead><tbody>`+
-      [...statements].reverse().map(x=>`<tr><td><strong>${statementLabel(x)}</strong></td><td>····${x.account}</td><td class="amount">${fmt(x.endBal)}</td><td>${x.matched} of ${x.items}</td><td>${x.bankOnly.length?`<span style="color:#b45309">${x.bankOnly.length}</span>`:'0'}</td><td class="text-muted">${x.applied}</td><td><button class="btn btn-secondary btn-sm" onclick="openRecSide('${(accounts.find(a=>a.name===x.bank)||{}).id||''}','${x.end}')">📄 Report + statement</button></td></tr>`).join('')+
+      [...statements].reverse().map(x=>`<tr><td><strong>${statementLabel(x)}</strong></td><td>····${x.account}</td><td class="amount">${fmt(x.endBal)}</td><td>${x.matched} of ${x.items}</td><td>${x.bankOnly.length?`<span style="color:#b45309">${x.bankOnly.length}</span>`:'0'}</td><td class="text-muted">${x.applied}</td><td><button class="btn btn-secondary btn-sm" onclick="openRecSide('${(accounts.find(a=>a.name===x.bank)||{}).id||''}','${x.end}')">📄 Report + statement</button> <button class="btn btn-secondary btn-sm" onclick="removeStatement('${x.end}','${String(x.bank).replace(/'/g,"\\'")}')">✕ Remove</button></td></tr>`).join('')+
       '</tbody></table></div>';
   }
   el.innerHTML=h;
@@ -2417,6 +2418,28 @@ function matchStatement(st, txns){
   });
   const outstanding=txns.filter(t=>!used.has(t)&&!t.reconciled&&t.date<=st.end&&dayDiff(st.end,t.date)<=120);
   return {matches,bankOnly,outstanding};
+}
+// A statement that doesn't follow on from the last one for that bank account is probably for another account
+function stmtProblem(st, txns){
+  const sb=statementBank(st, txns); if(!sb) return '';
+  const prev=statements.filter(x=>x.bank===sb.name&&x.end<st.end).sort((a,b)=>b.end.localeCompare(a.end))[0];
+  if(!prev) return '';
+  if(prev.account&&st.account&&prev.account!==st.account) return `This statement is for account <strong>····${st.account}</strong>, but <strong>${sb.name}</strong> is account ····${prev.account}. It's probably for a different bank account or company — nothing was used. Open the company it belongs to at the top left and drop it in there.`;
+  if(st.begin!=null&&prev.endBal!=null&&Math.abs(st.begin-prev.endBal)>0.005) return `This statement starts at <strong>${fmt(st.begin)}</strong>, but your last <strong>${sb.name}</strong> statement (${statementLabel(prev)}) ended at <strong>${fmt(prev.endBal)}</strong>. It doesn't follow on, so it's probably for a different bank account or company — nothing was used.`;
+  return '';
+}
+// Take a statement back out: its waiting lines go, and lines it ticked off are un-ticked
+async function removeStatement(end, bank){
+  const st=statements.find(x=>x.end===end&&x.bank===bank); const b=accounts.find(a=>a.name===bank);
+  const waiting=pending.filter(d=>d.stmt===end&&!d.kind&&(!b||d.bank===b.id));
+  const posted=transactions.filter(t=>t.stmt===end&&t.bank===bank&&/^s/.test(t.txn||'')).length;
+  const ticked=transactions.filter(t=>t.stmt===end&&t.bank===bank&&!/^s/.test(t.txn||''));
+  if(!confirm(`Remove the ${statementLabel({end})} statement for ${bank}?\n\n• ${waiting.length} lines waiting to be approved will be removed\n• ${ticked.length} entries it marked as cleared go back to not cleared`+(posted?`\n• ${posted} entries you already approved from it STAY in your books (delete them in the General Ledger if they're wrong)`:'')+`\n\nYou can drop the right statement in afterwards.`)) return;
+  pending=pending.filter(d=>!waiting.includes(d));
+  ticked.forEach(t=>{ t.cleared=false; t.reconciled=false; delete t.stmt; });
+  statements=statements.filter(x=>x!==st);
+  await persist(); renderApprove(); updateApproveCount(); try{ renderRecHistory(); }catch(e){}
+  toast(`Removed the ${statementLabel({end})} statement ✓`);
 }
 function statementLabel(st){ const d=new Date(st.end+'T12:00:00'); return d.toLocaleString('en-US',{month:'long',year:'numeric'}); }
 function applyStatement(st, txns, record){
@@ -2505,6 +2528,7 @@ async function smartImport(fileList){
       const st=it.st||parseStatementFile(it.text);
       if(!st.end||!st.items.length){ plan.push({...it,error:'Could not read this statement file.'}); continue; }
       if(st.company&&!sameCompany(st.company,coName())){ plan.push({...it,error:`This statement is for <strong>${st.company}</strong> (account ····${st.account}), but you have <strong>${coName()}</strong> open. Switch to that company at the top left, then drop it in again.`}); continue; }
+      const sp=stmtProblem(st, preview); if(sp){ plan.push({...it,error:sp}); continue; }
       const prior=statements.find(x=>x.account===st.account&&x.end===st.end);
       const r=applyStatement(st, preview, false);
       const _sk=new Map(); const newDrafts=r.bankOnly.filter(i=>{ const k0=`${st.end}|${i.date}|${Math.abs(i.amount).toFixed(2)}|${i.check||''}|${i.desc}`; const n=(_sk.get(k0)||0)+1; _sk.set(k0,n); const k=n>1?k0+'#'+n:k0; return !pending.some(d=>d.key===k); }).length;
@@ -2552,7 +2576,7 @@ async function applySmartImport(){
       applyAccountTypes(parseQBAccountList(it.text),accounts,false);
     } else if(it.kind==='statement'){
       if(it.error) continue;
-      const st=it.st||parseStatementFile(it.text); if(st.company&&!sameCompany(st.company,coName())) continue;
+      const st=it.st||parseStatementFile(it.text); if(st.company&&!sameCompany(st.company,coName())) continue; if(stmtProblem(st, transactions)) continue;
       applyStatement(st, transactions, true); stmtDone.push(statementLabel(st));
     } else {
       const r=applyClearedHistory(it.text); if(!r.error){ last=r; }
@@ -2784,7 +2808,7 @@ function parseFlagstarText(text){
   const iso=s=>{ const m=String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m?`${m[3]}-${m[1]}-${m[2]}`:''; };
   let m=text.match(/Statement\s+Ending\s+(\d{2}\/\d{2}\/\d{4})/i); st.end=m?iso(m[1]):'';
   m=text.match(/X{4,}\s?(\d{4})/); st.account=m?m[1]:'';
-  m=text.match(/^\s*([A-Z][A-Z&.' ]+?\b(?:CORP|LLC|INC|CO)\b\.?)/m); st.company=m?m[1].replace(/\s+/g,' ').trim():'';
+  m=text.match(/^\s*([A-Z][A-Z0-9&.' ]+?\b(?:CORP|LLC|INC|CO)\b\.?)/m); st.company=m?m[1].replace(/\s+/g,' ').trim():'';
   m=text.match(new RegExp('(\\d{2}\\/\\d{2}\\/\\d{4})\\s+Beginning\\s+Balance\\s+'+ST_MONEY,'i'));
   if(m){ st.begin=stMoney(m[2]); const d=new Date(iso(m[1])+'T12:00:00'); d.setDate(d.getDate()-1); st.start=d.toISOString().slice(0,10); }
   else { const b=text.match(new RegExp('Beginning\\s+Balance\\s+'+ST_MONEY,'i')); st.begin=b?stMoney(b[1]):null; st.start=st.end?st.end.slice(0,8)+'01':''; if(st.start){ const d=new Date(st.start+'T12:00:00'); d.setDate(d.getDate()-1); st.start=d.toISOString().slice(0,10); } }
@@ -3014,6 +3038,10 @@ function renderApprove(){
     <td class="amount ${d.out?'debit':'credit'}" style="text-align:right;white-space:nowrap">${d.kind==='repeat'||d.kind==='bill'?`<input type="number" step="0.01" value="${d.amount.toFixed(2)}" style="width:95px;text-align:right" onchange="draftSet('${d.id}','amount',Math.round(Math.abs(parseFloat(this.value)||0)*100)/100)">`:(d.out?'-':'+')+fmt(d.amount)}</td>
     <td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="approveDraft('${d.id}')">Approve</button> <button class="btn btn-secondary btn-sm" onclick="skipDraft('${d.id}')">Skip</button></td>
   </tr>`).join('')||'<tr><td colspan="7" class="text-muted" style="text-align:center;padding:28px">Nothing waiting. When you drop in a bank statement, anything on it that isn\'t in your books shows up here.</td></tr>';
+  const grpS={}; pending.filter(d=>d.stmt&&!d.kind).forEach(d=>{ const k=d.stmt+'|'+acctName(d.bank); grpS[k]=(grpS[k]||0)+1; });
+  const as=document.getElementById('approve-stmts'); if(as) as.innerHTML=Object.entries(grpS).map(([k,n])=>{ const [end,bank]=k.split('|'); const st=statements.find(x=>x.end===end&&x.bank===bank);
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:13px">📄 <strong>${st&&st.bankName?st.bankName+' ':''}statement ${statementLabel({end})}</strong> · ${bank}${st&&st.account?' ····'+st.account:''} · ${st?'starts '+fmt(st.begin)+', ends '+fmt(st.endBal):''} · <strong>${n}</strong> waiting
+      <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="removeStatement('${end}','${bank.replace(/'/g,"\'")}')">✕ Wrong statement — remove it</button></div>`; }).join('');
   const ready=pending.filter(d=>d.account).length, btn=document.getElementById('approve-all-btn');
   btn.textContent=`✓ Approve all that are ready (${ready})`; btn.disabled=!ready;
 }
