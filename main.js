@@ -309,5 +309,17 @@ app.on('second-instance', () => {
   if (win) { if (win.isMinimized()) win.restore(); win.focus() }
 })
 
+// Start-menu shortcut, so Windows lists LandlordBooks as a program
+app.whenReady().then(() => {
+  if (process.platform !== 'win32') return
+  try {
+    app.setAppUserModelId('LandlordBooks')
+    const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'LandlordBooks.lnk')
+    const ico = path.join(__dirname, 'icon.ico')
+    const opts = { target: process.execPath, args: '"' + __dirname + '"', cwd: __dirname, description: 'LandlordBooks', appUserModelId: 'LandlordBooks' }
+    if (fs.existsSync(ico)) { opts.icon = ico; opts.iconIndex = 0 }
+    shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', opts)
+  } catch (e) {}
+})
 app.whenReady().then(createWindow)
 app.on('window-all-closed', () => { app.quit() })
