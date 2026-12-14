@@ -352,13 +352,6 @@
 
     <div class="page" id="page-reconcile">
 
-      <!-- RECONCILIATION HISTORY -->
-      <div class="card mb-24">
-        <div class="card-header">Reconciliation History</div>
-        <div class="card-body" id="rec-history"></div>
-      </div>
-
-      <div id="rec-oldchecks"></div>
       <!-- PRINT A RECONCILIATION REPORT -->
       <div class="card mb-24">
         <div class="card-header">Reconciliation Report (like QuickBooks)</div>
@@ -373,11 +366,19 @@
                 <option value="10">October</option><option value="11">November</option><option value="12" selected>December</option>
               </select></div>
             <div class="form-group" style="margin:0"><label>Year</label><input type="number" id="rr-year" style="width:90px" min="2000" max="2099"></div>
-            <button class="btn btn-primary" onclick="printRecReport()">🖨 Show &amp; print report</button>
+            <button class="btn btn-primary" onclick="openRecSide()">📄 Report + bank statement side by side</button>
+            <button class="btn btn-secondary" onclick="printRecReport()">🖨 Print report</button>
           </div>
-          <div class="text-muted text-sm" style="margin-top:10px">Opens the Reconciliation Summary and Detail. In the print window choose "Save as PDF" to email it to your accountant.</div>
+          <div class="text-muted text-sm" style="margin-top:10px"><strong>Side by side</strong> shows the report on the left and the bank statement on the right, with every number that matches marked in green on the statement. <strong>Print</strong> opens the report alone — choose "Save as PDF" to email it to your accountant.</div>
         </div>
       </div>
+      <!-- RECONCILIATION HISTORY -->
+      <div class="card mb-24">
+        <div class="card-header">Reconciliation History</div>
+        <div class="card-body" id="rec-history"></div>
+      </div>
+
+      <div id="rec-oldchecks"></div>
 
       <!-- STEP 2: Monthly bank statement upload -->
       <div class="card mb-24">
@@ -579,6 +580,25 @@
 </div><!-- /main -->
 
 <!-- ADD TRANSACTION MODAL -->
+<div class="modal-bg" id="recside-modal" style="display:none">
+  <div class="modal" style="max-width:1600px;height:94vh;display:flex;flex-direction:column">
+    <div class="modal-header" style="gap:12px;flex-wrap:wrap">
+      <strong>Reconciliation — check it against the bank</strong>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto">
+        <select id="rs-bank" style="width:220px" onchange="renderRecSide()"></select>
+        <select id="rs-month" style="width:120px" onchange="renderRecSide()"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select>
+        <input type="number" id="rs-year" style="width:80px" onchange="renderRecSide()">
+        <button class="btn btn-secondary btn-sm" onclick="openRecReport(document.getElementById('rs-bank').value,monthEnd(document.getElementById('rs-year').value,document.getElementById('rs-month').value))">🖨 Print report</button>
+        <button class="close-btn" onclick="document.getElementById('recside-modal').style.display='none'">×</button>
+      </div>
+    </div>
+    <div id="rs-status" style="padding:8px 20px;border-bottom:1px solid var(--border);font-size:13px"></div>
+    <div style="flex:1;display:flex;min-height:0">
+      <div style="flex:1;display:flex;flex-direction:column;border-right:1px solid var(--border)"><div class="text-muted text-sm" style="padding:6px 12px;background:var(--surface2)">Your books — Reconciliation report</div><iframe id="rs-report" style="flex:1;border:0;width:100%;background:#fff"></iframe></div>
+      <div style="flex:1;display:flex;flex-direction:column"><div class="text-muted text-sm" style="padding:6px 12px;background:var(--surface2)">The bank — statement <span style="margin-left:8px"><span style="display:inline-block;width:12px;height:10px;background:rgba(16,185,129,.35);border:2px solid #10b981;vertical-align:middle"></span> in your report &nbsp; <span style="display:inline-block;width:12px;height:10px;background:rgba(59,130,246,.25);border:2px solid #2563eb;vertical-align:middle"></span> totals and balances</span></div><div id="rs-statement" style="flex:1;overflow:auto;background:#e5e7eb;padding:12px"></div></div>
+    </div>
+  </div>
+</div>
 <div class="modal-bg" id="verify-modal" style="display:none">
   <div class="modal" style="max-width:1400px;height:92vh;display:flex;flex-direction:column">
     <div class="modal-header"><div><strong id="vf-title">Verify the statement</strong> <span class="text-muted text-sm" id="vf-progress"></span></div>
@@ -2314,8 +2334,8 @@ function renderRecHistory(){
   }
   if(statements.length){
     h+=`<div style="font-weight:600;margin:16px 0 8px">Bank statements reconciled in LandlordBooks (${statements.length})</div>
-      <div class="tbl-wrap"><table><thead><tr><th>Statement</th><th>Account</th><th style="text-align:right">Ending balance</th><th>Matched</th><th>Not in books</th><th>Reconciled on</th></tr></thead><tbody>`+
-      [...statements].reverse().map(x=>`<tr><td><strong>${statementLabel(x)}</strong></td><td>····${x.account}</td><td class="amount">${fmt(x.endBal)}</td><td>${x.matched} of ${x.items}</td><td>${x.bankOnly.length?`<span style="color:#b45309">${x.bankOnly.length}</span>`:'0'}</td><td class="text-muted">${x.applied}</td></tr>`).join('')+
+      <div class="tbl-wrap"><table><thead><tr><th>Statement</th><th>Account</th><th style="text-align:right">Ending balance</th><th>Matched</th><th>Not in books</th><th>Reconciled on</th><th></th></tr></thead><tbody>`+
+      [...statements].reverse().map(x=>`<tr><td><strong>${statementLabel(x)}</strong></td><td>····${x.account}</td><td class="amount">${fmt(x.endBal)}</td><td>${x.matched} of ${x.items}</td><td>${x.bankOnly.length?`<span style="color:#b45309">${x.bankOnly.length}</span>`:'0'}</td><td class="text-muted">${x.applied}</td><td><button class="btn btn-secondary btn-sm" onclick="openRecSide('${(accounts.find(a=>a.name===x.bank)||{}).id||''}','${x.end}')">📄 Report + statement</button></td></tr>`).join('')+
       '</tbody></table></div>';
   }
   el.innerHTML=h;
@@ -3085,6 +3105,10 @@ async function vfShow(){
   const right=document.getElementById('vf-right');
   if(vf.i>=vf.list.length) vf.i=0;
   document.getElementById('vf-bar').style.width=(vf.total?Math.round(vf.done/vf.total*100):0)+'%';
+  if(!vf.list.length&&vf.done&&vf.lastStmt){ // finished: show the report and the statement side by side
+    document.getElementById('verify-modal').style.display='none'; renderApprove(); updateApproveCount();
+    document.querySelector('[data-page=reconcile]').click(); toast(`All done ✓ ${vf.done} saved. Here's the report beside the bank statement.`);
+    setTimeout(()=>openRecSide(vf.lastBank,vf.lastStmt),200); return; }
   if(!vf.list.length){ document.getElementById('vf-progress').textContent='';
     right.innerHTML=`<div style="text-align:center;padding:40px 10px"><div style="font-size:40px">✓</div><div style="font-size:18px;font-weight:700;margin:8px 0">All done</div><div class="text-muted">${vf.done} line${vf.done===1?'':'s'} saved to your books.</div>
       <div style="margin-top:18px;display:flex;gap:8px;justify-content:center"><button class="btn btn-secondary" onclick="closeVerify()">Close</button><button class="btn btn-primary" onclick="closeVerify();document.querySelector('[data-page=reconcile]').click()">See the reconciliation</button></div></div>`;
@@ -3122,6 +3146,7 @@ async function vfSave(){
   // the same thing again on this statement (another National Grid, another Con Ed…) gets the same answer
   const k=vfNorm(d.bankDesc);
   if(k.length>=4&&!/^check\d*$/.test(k)&&k!=='deposit') pending.forEach(x=>{ if(x!==d&&!x.account&&!x.kind&&vfNorm(x.bankDesc)===k&&x.out===d.out){ x.account=acct; if(!x.name) x.name=name; } });
+  vf.lastBank=d.bank; vf.lastStmt=d.stmt;
   postDraft(d); vf.done++; await persist(); updateApproveCount();
   toast(`Saved ✓ ${name||d.bankDesc} ${fmt(d.amount)}`); vfShow();
 }
@@ -3493,7 +3518,7 @@ function recReportData(bankId,end){
   const cleared=begin+sum(clr), register=mine.filter(t=>t.date<=end).reduce((s,t)=>s+signed(t),0);
   return {a,end,start,st,begin,clr,unc,sum,chk,dep,cleared,register};
 }
-function openRecReport(bankId,end){
+function openRecReport(bankId,end,noOpen){
   if(!bankId){ const b=accounts.find(x=>x.name==='ALMA BANK')||accounts.find(isBankAcct); bankId=b&&b.id; }
   if(!bankId){ alert('No bank account found.'); return; }
   const r=recReportData(bankId,end);
@@ -3541,8 +3566,53 @@ ${sect('Checks and Payments',r.chk(r.unc),false)}${sect('Deposits and Credits',r
 </table>
 <div class=note>${r.st?'Bank figures from the '+r.a.name+' statement ending '+endUS+'.':'No bank statement saved for this month — beginning balance is the cleared balance from your books.'}</div>
 </body></html>`;
+  if(noOpen) return {html,r};
   const win=window.open('','_blank'); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
   return r;
+}
+// ── Report on the left, the bank statement on the right ──
+function openRecSide(bankId,end){
+  const sel=document.getElementById('rs-bank');
+  sel.innerHTML=accounts.filter(a=>isBankAcct(a)).map(a=>`<option value="${a.id}">${a.name.replace(/</g,'&lt;')}</option>`).join('');
+  if(!bankId&&!end){ bankId=document.getElementById('rr-bank').value; const y=document.getElementById('rr-year').value, m=document.getElementById('rr-month').value; if(y) end=monthEnd(y,m); }
+  if(!end){ const last=[...statements].sort((a,b)=>b.end.localeCompare(a.end))[0]; if(last){ end=last.end; if(!bankId){ const a=accounts.find(x=>x.name===last.bank); bankId=a&&a.id; } } }
+  if(!bankId){ const last=[...statements].sort((a,b)=>b.end.localeCompare(a.end))[0]; const a=last&&accounts.find(x=>x.name===last.bank); bankId=(a||accounts.find(isBankAcct)||{}).id; }
+  if(!end) end=monthEnd(String(new Date().getFullYear()),String(new Date().getMonth()+1).padStart(2,'0'));
+  sel.value=bankId; document.getElementById('rs-year').value=end.slice(0,4); document.getElementById('rs-month').value=end.slice(5,7);
+  document.getElementById('recside-modal').style.display='flex'; renderRecSide();
+}
+async function renderRecSide(){
+  const bankId=document.getElementById('rs-bank').value, y=document.getElementById('rs-year').value, m=document.getElementById('rs-month').value;
+  if(!bankId||!y) return; const end=monthEnd(y,m);
+  const out=openRecReport(bankId,end,true); if(!out) return; const {html,r}=out;
+  document.getElementById('rs-report').srcdoc=html.replace('</style>','body{padding:6px 14px}</style>');
+  const stat=document.getElementById('rs-status'), right=document.getElementById('rs-statement'); const st=r.st;
+  const usd=v=>fmt(Math.abs(v));
+  if(!st){ stat.innerHTML=`<span style="color:#b45309">No bank statement was dropped in for ${statementLabel({end})} on ${r.a.name}. The report uses the cleared balance from your books.</span>`;
+    right.innerHTML='<div style="background:#fff;border-radius:8px;padding:24px" class="text-muted">No statement for this month. Drop the bank statement PDF in on the Import page, and it will show here.</div>'; return; }
+  const ok=Math.abs(r.cleared-st.endBal)<0.005;
+  stat.innerHTML=ok?`<span style="color:#057a55;font-weight:600">✓ Ties out.</span> Cleared balance in your books <strong>${usd(r.cleared)}</strong> = bank's ending balance <strong>${usd(st.endBal)}</strong>. Beginning ${usd(r.begin)} · ${r.chk(r.clr).length} checks &amp; payments ${usd(r.sum(r.chk(r.clr)))} · ${r.dep(r.clr).length} deposits ${usd(r.sum(r.dep(r.clr)))}.`
+                   :`<span style="color:#c81e1e;font-weight:600">⚠ Off by ${usd(r.cleared-st.endBal)}.</span> Cleared balance in your books ${usd(r.cleared)} — bank says ${usd(st.endBal)}. Look for a number in the report without a green mark on the statement.`;
+  if(!(st.att&&window.landlordAPI&&window.landlordAPI.pdfPages)){
+    right.innerHTML=`<div style="background:#fff;border-radius:8px;padding:20px"><div style="font-weight:700;margin-bottom:8px">${st.bankName||''} statement — ${statementLabel(st)}</div>
+      <div>Beginning balance <strong>${usd(st.begin)}</strong></div><div>Ending balance <strong>${usd(st.endBal)}</strong></div><div>${st.items} items, ${st.matched} matched</div>
+      <div class="text-muted text-sm" style="margin-top:8px">The statement picture isn't saved for this month (it was brought in before LandlordBooks kept them). Drop the PDF in again on the Import page to see it here.</div></div>`; return; }
+  if(!vf.pages[st.att]){ right.innerHTML='<div class="text-muted" style="padding:20px">Opening the statement…</div>';
+    try{ const x=await window.landlordAPI.pdfPages(st.att,1100); vf.pages[st.att]=x&&x.ok?x.pages:[]; }catch(e){ vf.pages[st.att]=[]; } }
+  const pages=vf.pages[st.att];
+  if(!pages.length){ right.innerHTML=`<div style="background:#fff;border-radius:8px;padding:20px">Could not show the statement pages here. <button class="btn btn-secondary btn-sm" onclick="openAtt('${st.att.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">📄 Open the statement PDF</button></div>`; return; }
+  // where the report's numbers are on the statement
+  const items=r.clr.map(t=>({id:t.id,date:t.date,amount:t.amount,check:String(t.ref||'').trim()}));
+  const boxes=Object.values(vfFindBoxes(st,items)).map(b=>({...b,y:b.y+5,h:Math.max(6,b.h-10),k:'item'}));
+  const money=(st.marks||[]).map(m=>({p:m[0],x:m[1],y:m[2],w:m[3],h:m[4],v:/\d[.,]\d{2}$/.test(m[5])?stMoney(m[5].replace(/[^\d.,]/g,'')):null}));
+  [st.begin,st.endBal,Math.abs(r.sum(r.chk(r.clr))),r.sum(r.dep(r.clr))].forEach(v=>money.filter(m=>m.v!=null&&Math.abs(m.v-v)<0.005).forEach(m=>boxes.push({p:m.p,x:m.x-6,y:m.y-5,w:m.w+12,h:m.h+10,k:'tot'})));
+  const sc=st.ocrW||2550;
+  right.innerHTML=pages.map((src,p)=>`<div style="position:relative;margin:0 auto 12px;max-width:900px;box-shadow:0 1px 4px rgba(0,0,0,.25)"><img src="${src}" style="width:100%;display:block">`+
+    boxes.filter(b=>b.p===p).map(b=>`<div style="position:absolute;left:${b.x/sc*100}%;width:${b.w/sc*100}%;top:calc(${b.y/sc*100}% * var(--ar,1));height:0;padding-top:${b.h/sc*100}%;${b.k==='tot'?'border:2px solid #2563eb;background:rgba(59,130,246,.2)':'border:2px solid #10b981;background:rgba(16,185,129,.25)'};border-radius:3px;pointer-events:none" data-y="${b.y/sc}"></div>`).join('')+`</div>`).join('');
+  // top is a share of the page height: set it from each picture once it loads
+  right.querySelectorAll('img').forEach(img=>{ const fix=()=>{ const ar=img.naturalWidth/img.naturalHeight; img.parentElement.querySelectorAll('[data-y]').forEach(d=>{ d.style.top=(+d.dataset.y*ar*100)+'%'; }); }; if(img.complete&&img.naturalWidth) fix(); else img.onload=fix; });
+  const missed=r.clr.length-Object.keys(vfFindBoxes(st,items)).length;
+  if(missed>0) stat.innerHTML+=` <span class="text-muted">(${missed} of ${r.clr.length} couldn't be pointed to on the picture — that's only the marking, not the numbers.)</span>`;
 }
 function printRecReport(){
   const b=document.getElementById('rr-bank').value, y=document.getElementById('rr-year').value, m=document.getElementById('rr-month').value;
