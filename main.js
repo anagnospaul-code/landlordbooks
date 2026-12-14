@@ -157,6 +157,59 @@ ipcMain.handle('read-pdf', async (event, bytes, width, ext) => {
 })
 
 
+// Pictures of a statement's pages, to show beside the Verify list (Windows' own PDF reader, nothing to install)
+const PS_PDF_PAGES = `
+param([string]$Pdf,[string]$Out,[int]$Width=1100)
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding=[Text.Encoding]::UTF8
+try {
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $m=[System.WindowsRuntimeSystemExtensions].GetMethods()
+  $asTaskOp=($m | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
+  $asTaskAct=($m | ? { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+  function Await($op,[Type]$t){ $task=$asTaskOp.MakeGenericMethod($t).Invoke($null,@($op)); $task.Wait(-1)|Out-Null; $task.Result }
+  function AwaitAct($a){ $task=$asTaskAct.Invoke($null,@($a)); $task.Wait(-1)|Out-Null }
+  [void][Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
+  [void][Windows.Storage.StorageFolder,Windows.Storage,ContentType=WindowsRuntime]
+  [void][Windows.Storage.CreationCollisionOption,Windows.Storage,ContentType=WindowsRuntime]
+  [void][Windows.Storage.FileAccessMode,Windows.Storage,ContentType=WindowsRuntime]
+  [void][Windows.Storage.Streams.IRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+  [void][Windows.Data.Pdf.PdfDocument,Windows.Data.Pdf,ContentType=WindowsRuntime]
+  [void][Windows.Data.Pdf.PdfPageRenderOptions,Windows.Data.Pdf,ContentType=WindowsRuntime]
+  [void][Windows.Graphics.Imaging.BitmapEncoder,Windows.Graphics,ContentType=WindowsRuntime]
+  $file=Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($Pdf)) ([Windows.Storage.StorageFile])
+  $doc=Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+  $folder=Await ([Windows.Storage.StorageFolder]::GetFolderFromPathAsync($Out)) ([Windows.Storage.StorageFolder])
+  for($p=0;$p -lt $doc.PageCount;$p++){
+    $page=$doc.GetPage($p)
+    $sf=Await ($folder.CreateFileAsync("p$p.png",[Windows.Storage.CreationCollisionOption]::ReplaceExisting)) ([Windows.Storage.StorageFile])
+    $st=Await ($sf.OpenAsync([Windows.Storage.FileAccessMode]::ReadWrite)) ([Windows.Storage.Streams.IRandomAccessStream])
+    $opt=[Windows.Data.Pdf.PdfPageRenderOptions]::new(); $opt.DestinationWidth=[uint32]$Width
+    $opt.BitmapEncoderId=[Windows.Graphics.Imaging.BitmapEncoder]::PngEncoderId
+    AwaitAct ($page.RenderToStreamAsync($st,$opt)); $st.Dispose()
+    "P\`t$p"
+  }
+} catch { "E\`t$($_.Exception.Message)" }
+`
+ipcMain.handle('pdf-pages', async (event, rel, width) => {
+  const file = path.resolve(__dirname, String(rel || ''))
+  if (!file.startsWith(ATT_DIR) || !fs.existsSync(file) || !/\.pdf$/i.test(file)) return { ok: false, pages: [], errors: ['no statement file'] }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lb-pages-'))
+  try {
+    const ps1 = path.join(tmp, 'pages.ps1'); fs.writeFileSync(ps1, '﻿' + PS_PDF_PAGES, 'utf8')
+    const out = await new Promise(resolve => execFile('powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ps1, file, tmp, String(width || 1100)],
+      { maxBuffer: 16 * 1024 * 1024, timeout: 120000, windowsHide: true, encoding: 'utf8' },
+      (err, stdout, stderr) => resolve({ err: err ? String(err.message || err) : '', stdout: stdout || '', stderr: stderr || '' })))
+    const pages = [], errors = []
+    out.stdout.split(/\r?\n/).forEach(l => { const f = l.split('\t'); if (f[0] === 'E') errors.push(f.slice(1).join(' ')) })
+    for (let p = 0; p < 200; p++) { const f = path.join(tmp, 'p' + p + '.png'); if (!fs.existsSync(f)) break; pages.push('data:image/png;base64,' + fs.readFileSync(f).toString('base64')) }
+    if (out.err) errors.push(out.err)
+    return { ok: pages.length > 0, pages, errors }
+  } catch (e) { return { ok: false, pages: [], errors: [e.message] } }
+  finally { try { fs.rmSync(tmp, { recursive: true, force: true }) } catch (e) {} }
+})
+
 // ── Automatic backups: a copy of every company's books, kept in Backups\Auto (last 30),
 //    and also in a second folder Paul picks (Google Drive, a flash drive…) ──
 const SETTINGS = path.join(__dirname, 'lb-settings.json')

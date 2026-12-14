@@ -330,7 +330,7 @@
     <div class="page" id="page-approve">
       <div class="card">
         <div class="card-header"><span>Waiting for your approval</span>
-          <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" id="approve-all-btn" onclick="approveAllReady()">✓ Approve all that are ready</button></div></div>
+          <div style="display:flex;gap:8px"><button class="btn btn-primary btn-sm" id="verify-btn" onclick="openVerify()">🔍 Verify one by one</button><button class="btn btn-secondary btn-sm" id="approve-all-btn" onclick="approveAllReady()">✓ Approve all that are ready</button></div></div>
         <div style="padding:12px 20px;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface2)">
           <strong style="font-size:13px">🔁 Repeating bills</strong>
           <span class="text-muted text-sm">Write up the bills you pay every month (rent, Con Edison, Spectrum…) for</span>
@@ -579,6 +579,17 @@
 </div><!-- /main -->
 
 <!-- ADD TRANSACTION MODAL -->
+<div class="modal-bg" id="verify-modal" style="display:none">
+  <div class="modal" style="max-width:1400px;height:92vh;display:flex;flex-direction:column">
+    <div class="modal-header"><div><strong id="vf-title">Verify the statement</strong> <span class="text-muted text-sm" id="vf-progress"></span></div>
+      <button class="close-btn" onclick="closeVerify()">×</button></div>
+    <div style="height:4px;background:var(--border)"><div id="vf-bar" style="height:4px;background:var(--primary,#2563eb);width:0"></div></div>
+    <div style="flex:1;display:flex;min-height:0">
+      <div id="vf-left" style="flex:1.25;overflow:auto;background:#e5e7eb;padding:12px;border-right:1px solid var(--border)"></div>
+      <div id="vf-right" style="flex:1;overflow:auto;padding:20px" onkeydown="if(event.key==='Enter'&&event.target.tagName!=='SELECT'&&event.target.tagName!=='BUTTON'){event.preventDefault();vfSave();}"></div>
+    </div>
+  </div>
+</div>
 <div class="modal-bg" id="txn-modal" style="display:none">
   <div class="modal" style="max-width:640px">
     <div class="modal-header">
@@ -1207,8 +1218,13 @@ function buildPayees(){
   [...transactions].filter(t=>isBankLine(t)&&(t.name||'').trim()).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
     const other=(byTxn.get(t.txn||t.id)||[]).find(x=>x!==t&&!isBankAcct(x.account));
     const key=t.name.trim().toLowerCase(), cur=payeeInfo.get(key)||{name:t.name.trim(),n:0};
-    cur.n++; cur.last=t.date; if(other){ if(t.type==='credit') {cur.outAcct=other.account; cur.outAmt=t.amount;} else {cur.inAcct=other.account; cur.inAmt=t.amount;} }
+    cur.n++; cur.last=t.date; if(other){ const c=t.type==='credit'?(cur.oc=cur.oc||{}):(cur.ic=cur.ic||{}); (c[other.account]=c[other.account]||[]).push(t.date);
+      if(t.type==='credit') {cur.outAcct=other.account; cur.outAmt=t.amount;} else {cur.inAcct=other.account; cur.inAmt=t.amount;} }
     payeeInfo.set(key,cur); });
+  // the account used most for this payee over the last year (a one-off, like a Christmas bonus, doesn't win)
+  payeeInfo.forEach(p=>{ const from=new Date(new Date(p.last)-365*86400000).toISOString().slice(0,10);
+    const top=c=>{ if(!c) return null; let best=null,bn=-1,bl=''; Object.entries(c).forEach(([a,ds])=>{ const n=ds.filter(d=>d>=from).length, l=ds[ds.length-1]; if(n>bn||(n===bn&&l>bl)){ best=a; bn=n; bl=l; } }); return best; };
+    const o=top(p.oc), i=top(p.ic); if(o) p.outAcct=o; if(i) p.inAcct=i; delete p.oc; delete p.ic; });
 }
 let txnKind='check';
 function setTxnKind(k){
@@ -2389,7 +2405,7 @@ function applyStatement(st, txns, record){
   r.matches.forEach(m=>{ m.t.cleared=true; m.t.reconciled=true; m.t.bank=bankName; m.t.stmt=st.end; if(m.it&&m.it.desc&&!/^check \d+$/i.test(m.it.desc)) m.t.bankDesc=m.it.desc; });
   if(record){
     statements=statements.filter(x=>!(x.account===st.account&&x.end===st.end));
-    statements.push({company:st.company,account:st.account,bank:bankName,start:st.start,end:st.end,begin:st.begin,endBal:st.endBal,
+    statements.push({company:st.company,account:st.account,bank:bankName,start:st.start,end:st.end,begin:st.begin,endBal:st.endBal,att:st.att||'',ocrW:st.ocrW||0,marks:st.marks||[],bankName:st.bankName||'',
       items:st.items.length,matched:r.matches.length,notes:[...new Set(r.matches.filter(m=>m.note).map(m=>m.note))],bankOnly:r.bankOnly.map(i=>({date:i.date,desc:i.desc,amount:i.amount})),applied:new Date().toISOString().slice(0,10)});
     statements.sort((a,b)=>a.end.localeCompare(b.end));
     makeDrafts(st, r.bankOnly, bankName);
@@ -2526,7 +2542,7 @@ async function applySmartImport(){
   renderDashboard(); renderImportChecklist();
   if(last) showClearedHistory(last);
   toast(`Done ✓ ${added?added+' new transactions added. ':''}${last?'Reconciliation updated. ':''}${stmtDone.length?stmtDone.join(', ')+' reconciled.':''}`);
-  if(stmtDone.length){ document.querySelector(pending.length?'[data-page=approve]':'[data-page=reconcile]').click(); }
+  if(stmtDone.length){ document.querySelector(pending.length?'[data-page=approve]':'[data-page=reconcile]').click(); if(pending.some(d=>d.stmt&&!d.kind)) setTimeout(openVerify,300); }
 }
 
 
@@ -2842,13 +2858,19 @@ async function readStatementPdf(f){
     if(r.errors&&r.errors.some(e=>/NO_OCR_LANGUAGE/.test(e))) return {name,kind:'pdf-error',error:'Windows has no English text scanner installed. In Windows Settings → Time & Language → Language, add English (United States), then try again.'};
     if(!r.ok){ why=(r.errors||[]).join(' ').slice(0,300); continue; }
     lastWords=r.words;
-    const st=parseStatementText(wordsToText(r.words)); st.mode='pdf'+width;
+    const st=parseStatementText(wordsToText(r.words)); st.mode='pdf'+width; st._words=r.words;
     if(!st.end&&!/beginning balance|ending balance|statement period/i.test(wordsToText(r.words))) return billFromWords(f,bytes,r.words);
     if(!best||st.problems.length<best.problems.length) best=st;
     if(!st.problems.length) break;
   }
   if(!best) return {name,kind:'pdf-error',error:'Could not read this PDF.'+(why?' ('+why+')':'')};
   if(!best.end||!best.items.length) return billFromWords(f,bytes,lastWords);
+  if(!best.problems.length){
+    try{ if(window.landlordAPI.attSave){ const a=await window.landlordAPI.attSave(bytes,currentCo,name); if(a&&a.ok) best.att=a.rel; } }catch(e){}
+    const W=+String(best.mode||'').replace(/\D/g,'')||2550;
+    best.ocrW=W; best.marks=(best._words||[]).filter(w=>/\d/.test(w.t)&&w.t.length<=18).map(w=>[w.p,w.x,w.y,w.w||0,w.h,w.t]);
+  }
+  delete best._words;
   if(best.problems.length) return {name,kind:'pdf-error',st:best,error:`Read it, but the numbers don't add up, so nothing was used: ${best.problems.join('; ')}. A clearer scan usually fixes this.`};
   return {name,kind:'statement',st:best};
 }
@@ -2939,7 +2961,7 @@ function postDraft(d){
   const base={txn:tx,qbType:d.out?'Check':'Deposit',date:d.date,ref:d.check||'',name,memo:d.name&&d.bankDesc!==d.name?d.bankDesc:'',desc:name,property:'',amount:d.amount};
   if(d.att) base.att=d.att;
   transactions.push({...base,id:tx+'-1',account:d.account,type:d.out?'debit':'credit',cleared:false,reconciled:false});
-  transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:fromStmt,reconciled:fromStmt,...(fromStmt?{stmt:d.stmt}:{})});
+  transactions.push({...base,id:tx+'-2',account:d.bank,type:d.out?'credit':'debit',bank:acctName(d.bank),cleared:fromStmt,reconciled:fromStmt,...(fromStmt?{stmt:d.stmt}:{}),...(fromStmt&&d.bankDesc&&!/^check \d+$/i.test(d.bankDesc)?{bankDesc:d.bankDesc}:{})});
   if(fromStmt){ const st=statements.find(x=>x.end===d.stmt&&(!x.bank||x.bank===acctName(d.bank)));
     if(st){ st.matched=(st.matched||0)+1; st.bankOnly=(st.bankOnly||[]).filter(b=>!(b.date===d.date&&Math.abs(Math.abs(b.amount)-d.amount)<0.005)); } }
   pending=pending.filter(x=>x.id!==d.id);
@@ -2955,6 +2977,112 @@ async function approveAllReady(){
   const ready=pending.filter(d=>d.account&&d.bank&&d.amount>0); if(!ready.length) return;
   if(!confirm(`Add these ${ready.length} entries to your books?\n\n`+ready.slice(0,15).map(d=>`${isoToUS(d.date)}  ${d.name||d.bankDesc}  ${fmt(d.amount)}  → ${acctName(d.account)}`).join('\n')+(ready.length>15?`\n…and ${ready.length-15} more`:''))) return;
   ready.forEach(postDraft); await persist(); renderApprove(); toast(`${ready.length} entries added ✓`);
+}
+// ── Verify one by one: the statement on the left, one line at a time on the right ──
+let vf={list:[],i:0,pages:{},boxes:{},stmtKey:''};
+const vfNorm=x=>String(x||'').toLowerCase().replace(/[^a-z]/g,'');
+function vfStmt(d){ return statements.find(x=>x.end===d.stmt&&(!x.bank||x.bank===acctName(d.bank)))||statements.find(x=>x.end===d.stmt)||null; }
+function openVerify(){
+  vf.list=pending.filter(d=>d.stmt&&!d.kind).sort((a,b)=>a.stmt.localeCompare(b.stmt)||a.date.localeCompare(b.date)).map(d=>d.id);
+  if(!vf.list.length){ alert('Nothing from a bank statement is waiting. Drop a bank statement in on the Import page first.'); return; }
+  buildPayees();
+  document.getElementById('dl-approve-payees').innerHTML=[...payeeInfo.values()].sort((a,b)=>b.n-a.n).slice(0,500).map(p=>`<option value="${p.name.replace(/"/g,'&quot;')}">`).join('');
+  vf.i=0; vf.total=vf.list.length; vf.done=0; vf.stmtKey='';
+  document.getElementById('verify-modal').style.display='flex'; vfShow();
+}
+function closeVerify(){ document.getElementById('verify-modal').style.display='none'; renderApprove(); updateApproveCount(); }
+// where each statement line sits on the page: the amount, on the same row as its date (and check number)
+function vfFindBoxes(st, drafts){
+  const marks=(st&&st.marks)||[]; const out={}; const used=new Set();
+  const money=marks.map((m,k)=>({k,p:m[0],x:m[1],y:m[2],w:m[3],h:m[4],t:m[5],v:/\d[.,]\d{2}$/.test(m[5])?stMoney(m[5].replace(/[^\d.,]/g,'')):null}));
+  drafts.slice().sort((a,b)=>a.date.localeCompare(b.date)).forEach(d=>{
+    const md=d.date.slice(5,7)+'/'+d.date.slice(8,10);
+    let best=null,bs=-1;
+    money.forEach(m=>{ if(used.has(m.k)||m.v==null||Math.abs(m.v-d.amount)>0.005) return;
+      const row=money.filter(o=>o.p===m.p&&Math.abs((o.y+o.h/2)-(m.y+m.h/2))<m.h*0.8&&o.x<m.x);
+      let sc=1; const dw=row.filter(o=>o.t.startsWith(md)||o.t.replace(/-/g,'/').startsWith(md)).sort((a,b)=>b.x-a.x)[0];
+      if(dw) sc+=5; if(d.check&&row.some(o=>o.t.replace(/\D/g,'')===String(d.check))) sc+=5;
+      if(sc>bs){ bs=sc; best={m,left:dw?dw.x:Math.max(0,m.x-900)}; } });
+    if(best){ used.add(best.m.k); out[d.id]={p:best.m.p,x:best.left-8,y:best.m.y-6,w:best.m.x+best.m.w-best.left+16,h:best.m.h+12}; }
+  });
+  return out;
+}
+async function vfLoadLeft(d){
+  const st=vfStmt(d), key=d.stmt+'|'+d.bank, left=document.getElementById('vf-left');
+  if(vf.stmtKey===key) return; vf.stmtKey=key;
+  const drafts=pending.filter(x=>x.stmt===d.stmt&&x.bank===d.bank&&!x.kind);
+  vf.boxes=vfFindBoxes(st,drafts);
+  const listHtml=()=>`<div style="background:#fff;border-radius:8px;padding:14px"><div style="font-weight:700;margin-bottom:8px">${st&&st.bankName?st.bankName+' ':''}statement — ${statementLabel({end:d.stmt})} · ${acctName(d.bank)}</div>`+
+    drafts.map(x=>`<div id="vfl-${x.id}" style="display:flex;gap:10px;padding:5px 6px;border-radius:4px;font-size:13px"><span style="width:80px">${isoToUS(x.date)}</span><span style="flex:1">${String(x.bankDesc).replace(/</g,'&lt;')}</span><span style="white-space:nowrap;color:${x.out?'#c81e1e':'#057a55'}">${x.out?'-':'+'}${fmt(x.amount)}</span></div>`).join('')+
+    (st&&st.att?`<div style="margin-top:10px"><button class="btn btn-secondary btn-sm" onclick="openAtt('${st.att.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">📄 Open the statement PDF</button></div>`:'')+'</div>';
+  if(!(st&&st.att&&window.landlordAPI&&window.landlordAPI.pdfPages)){ left.innerHTML=listHtml(); return; }
+  if(!vf.pages[st.att]){ left.innerHTML='<div class="text-muted" style="padding:20px">Opening the statement…</div>';
+    try{ const r=await window.landlordAPI.pdfPages(st.att,1100); vf.pages[st.att]=r&&r.ok?r.pages:[]; }catch(e){ vf.pages[st.att]=[]; } }
+  const pages=vf.pages[st.att];
+  if(!pages.length){ left.innerHTML=listHtml(); return; }
+  left.innerHTML=pages.map((src,p)=>`<div style="position:relative;margin:0 auto 12px;max-width:900px;box-shadow:0 1px 4px rgba(0,0,0,.25)"><img src="${src}" style="width:100%;display:block" data-p="${p}" onload="vfMark()"><div class="vf-hl" data-p="${p}" style="position:absolute;display:none;border:3px solid #f59e0b;background:rgba(253,224,71,.35);border-radius:4px;pointer-events:none"></div></div>`).join('');
+}
+function vfMark(){
+  const d=pending.find(x=>x.id===vf.list[vf.i]); if(!d) return; const st=vfStmt(d); const b=vf.boxes[d.id];
+  document.querySelectorAll('[id^="vfl-"]').forEach(e=>e.style.background=''); const li=document.getElementById('vfl-'+d.id); if(li){ li.style.background='#fde68a'; li.scrollIntoView({block:'center'}); }
+  document.querySelectorAll('.vf-hl').forEach(h=>h.style.display='none');
+  if(!b||!st||!st.ocrW) return;
+  const img=document.querySelector(`#vf-left img[data-p="${b.p}"]`); const hl=document.querySelector(`.vf-hl[data-p="${b.p}"]`); if(!img||!hl||!img.naturalWidth) return;
+  const sc=img.naturalWidth/st.ocrW, H=img.naturalHeight;
+  hl.style.left=(b.x*sc/img.naturalWidth*100)+'%'; hl.style.width=(b.w*sc/img.naturalWidth*100)+'%';
+  hl.style.top=(b.y*sc/H*100)+'%'; hl.style.height=(b.h*sc/H*100)+'%'; hl.style.display='block';
+  hl.scrollIntoView({block:'center',behavior:'smooth'});
+}
+async function vfShow(){
+  vf.list=vf.list.filter(id=>pending.some(d=>d.id===id));
+  const right=document.getElementById('vf-right');
+  if(vf.i>=vf.list.length) vf.i=0;
+  document.getElementById('vf-bar').style.width=(vf.total?Math.round(vf.done/vf.total*100):0)+'%';
+  if(!vf.list.length){ document.getElementById('vf-progress').textContent='';
+    right.innerHTML=`<div style="text-align:center;padding:40px 10px"><div style="font-size:40px">✓</div><div style="font-size:18px;font-weight:700;margin:8px 0">All done</div><div class="text-muted">${vf.done} line${vf.done===1?'':'s'} saved to your books.</div>
+      <div style="margin-top:18px;display:flex;gap:8px;justify-content:center"><button class="btn btn-secondary" onclick="closeVerify()">Close</button><button class="btn btn-primary" onclick="closeVerify();document.querySelector('[data-page=reconcile]').click()">See the reconciliation</button></div></div>`;
+    return; }
+  const d=pending.find(x=>x.id===vf.list[vf.i]);
+  document.getElementById('vf-progress').textContent=`· line ${vf.done+1} of ${vf.total}${vf.list.length>1?` · ${vf.list.length} left`:''}`;
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const known=!!d.account;
+  const real=accounts.filter(a=>!isBankAcct(a)); const main=real.filter(a=>a.type===(d.out?'expense':'income'));
+  const grp=(l,list)=>list.length?`<optgroup label="${l}">`+list.sort((a,b)=>a.name.localeCompare(b.name)).map(a=>`<option value="${a.id}" ${a.id===d.account?'selected':''}>${e(a.name)}</option>`).join('')+'</optgroup>':'';
+  right.innerHTML=`
+    <div class="text-muted text-sm">${isoToUS(d.date)} · ${acctName(d.bank)}</div>
+    <div style="font-size:30px;font-weight:700;margin:4px 0;color:${d.out?'#c81e1e':'#057a55'}">${d.out?'−':'+'}${fmt(d.amount)}</div>
+    <div style="font-size:14px;margin-bottom:14px">The bank says: <strong>${e(d.bankDesc)}</strong></div>
+    ${known?`<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 12px;border-radius:8px;margin-bottom:14px">✓ Filled in from your books. If it's right, press <strong>Correct</strong>.</div>`
+           :`<div style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:10px 12px;border-radius:8px;margin-bottom:14px"><strong>What is this?</strong> This one is new. Say who it was ${d.out?'paid to':'from'} and what it was for. LandlordBooks fills in the same thing next time by itself.</div>`}
+    <div class="form-group"><label>${d.out?'Paid to':'Received from'}</label><input type="text" id="vf-name" list="dl-approve-payees" value="${e(d.name)}" placeholder="${d.out?'Who was paid':'Who paid'}" oninput="vfNameTyped(this.value)"></div>
+    <div class="form-group"><label>What it was for (account)</label><select id="vf-acct"><option value="">— pick an account —</option>${grp(d.out?'Expenses':'Income',main)}${grp('Other accounts',real.filter(a=>!main.includes(a)))}</select></div>
+    ${d.out?`<div class="form-group"><label>Check #</label><input type="text" id="vf-check" value="${e(d.check)}" style="width:120px"></div>`:''}
+    <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
+      <button class="btn btn-primary" style="font-size:15px;padding:10px 18px" onclick="vfSave()">✓ Correct — save &amp; next</button>
+      <button class="btn btn-secondary" onclick="vfLater()">Later</button>
+      <button class="btn btn-secondary" onclick="vfSkip()">Leave it out</button>
+    </div>
+    <div class="text-muted text-sm" style="margin-top:10px">Enter = Correct. Nothing goes in your books until you press Correct.</div>`;
+  await vfLoadLeft(d); vfMark();
+  setTimeout(()=>{ const f=document.getElementById(known?'vf-name':(d.name?'vf-acct':'vf-name')); if(f) f.focus(); },50);
+}
+function vfNameTyped(v){ const sel=document.getElementById('vf-acct'); if(!sel||sel.value) return; const d=pending.find(x=>x.id===vf.list[vf.i]); const p=payeeInfo.get(String(v).trim().toLowerCase()); const a=p&&(d.out?p.outAcct:p.inAcct); if(a) sel.value=a; }
+async function vfSave(){
+  const d=pending.find(x=>x.id===vf.list[vf.i]); if(!d) return;
+  const name=document.getElementById('vf-name').value.trim(), acct=document.getElementById('vf-acct').value, ck=document.getElementById('vf-check');
+  if(!acct){ alert('Pick what it was for (the account) first.'); document.getElementById('vf-acct').focus(); return; }
+  d.name=name; d.account=acct; if(ck) d.check=ck.value.trim();
+  // the same thing again on this statement (another National Grid, another Con Ed…) gets the same answer
+  const k=vfNorm(d.bankDesc);
+  if(k.length>=4&&!/^check\d*$/.test(k)&&k!=='deposit') pending.forEach(x=>{ if(x!==d&&!x.account&&!x.kind&&vfNorm(x.bankDesc)===k&&x.out===d.out){ x.account=acct; if(!x.name) x.name=name; } });
+  postDraft(d); vf.done++; await persist(); updateApproveCount();
+  toast(`Saved ✓ ${name||d.bankDesc} ${fmt(d.amount)}`); vfShow();
+}
+function vfLater(){ vf.i++; if(vf.i>=vf.list.length) vf.i=0; vfShow(); }
+async function vfSkip(){
+  const d=pending.find(x=>x.id===vf.list[vf.i]); if(!d) return;
+  if(!confirm(`Leave this out of your books?\n\n${isoToUS(d.date)}  ${d.bankDesc}  ${fmt(d.amount)}`)) return;
+  pending=pending.filter(x=>x.id!==d.id); vf.total--; await persist(); updateApproveCount(); vfShow();
 }
 async function skipDraft(id){
   const d=pending.find(x=>x.id===id); if(!d) return;
