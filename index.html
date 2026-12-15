@@ -3238,6 +3238,7 @@ async function vfShow(){
     <div style="font-size:14px;margin-bottom:14px">The bank says: <strong>${e(d.bankDesc)}</strong></div>
     ${known?`<div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:10px 12px;border-radius:8px;margin-bottom:14px">✓ Filled in from your books. If it's right, press <strong>Correct</strong>.</div>`
            :`<div style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;padding:10px 12px;border-radius:8px;margin-bottom:14px"><strong>What is this?</strong> This one is new. Say who it was ${d.out?'paid to':'from'} and what it was for. LandlordBooks fills in the same thing next time by itself.</div>`}
+    ${d.check?`<div id="vf-check-pic" style="margin-bottom:12px"></div>`:''}
     <div class="form-group"><label>${d.out?'Paid to':'Received from'}</label><input type="text" id="vf-name" list="dl-approve-payees" value="${e(d.name)}" placeholder="${d.out?'Who was paid':'Who paid'}" oninput="vfNameTyped(this.value)"></div>
     <div class="form-group"><label>What it was for (account)</label><select id="vf-acct"><option value="">— pick an account —</option>${grp(d.out?'Expenses':'Income',main)}${grp('Other accounts',real.filter(a=>!main.includes(a)))}</select></div>
     ${d.out?`<div class="form-group"><label>Check #</label><input type="text" id="vf-check" value="${e(d.check)}" style="width:120px"></div>`:''}
@@ -3247,8 +3248,30 @@ async function vfShow(){
       <button class="btn btn-secondary" onclick="vfSkip()">Leave it out</button>
     </div>
     <div class="text-muted text-sm" style="margin-top:10px">Enter = Correct. Nothing goes in your books until you press Correct.</div>`;
-  await vfLoadLeft(d); vfMark();
+  await vfLoadLeft(d); vfMark(); vfCheckPic(d);
   setTimeout(()=>{ const f=document.getElementById(known?'vf-name':(d.name?'vf-acct':'vf-name')); if(f) f.focus(); },50);
+}
+// The picture of the check itself (statements that include check images, like Flagstar's "#2408  01/02/2026  $3,000.00" under each one)
+function checkPicBox(st, num){
+  if(!st||!st.marks||!num) return null;
+  const W=st.ocrW||2550; const want=String(num).replace(/\D/g,'');
+  const lab=st.marks.find(m=>m[5].replace(/[^\d#]/g,'')==='#'+want) || st.marks.find(m=>/^#/.test(m[5])&&m[5].replace(/\D/g,'')===want);
+  if(!lab) return null;
+  const [p,x,y]=lab;
+  return {p, x:x-0.01*W, y:y-0.158*W, w:0.45*W, h:0.156*W, W};
+}
+function vfCheckPic(d){
+  const box=document.getElementById('vf-check-pic'); if(!box) return;
+  const st=vfStmt(d); const b=checkPicBox(st,d.check);
+  const img=b&&document.querySelector(`#vf-left img[data-p="${b.p}"]`);
+  if(!b||!img){ box.innerHTML=''; return; }
+  const draw=()=>{ const sc=img.naturalWidth/b.W; const c=document.createElement('canvas'); const cw=Math.round(b.w*sc), ch=Math.round(b.h*sc);
+    c.width=cw; c.height=ch; c.getContext('2d').drawImage(img,Math.max(0,b.x*sc),Math.max(0,b.y*sc),cw,ch,0,0,cw,ch);
+    c.style.cssText='width:100%;border:1px solid var(--border);border-radius:6px;background:#fff;cursor:zoom-in';
+    c.title='Click to see it bigger on the statement';
+    c.onclick=()=>{ const hl=document.querySelector(`.vf-hl[data-p="${b.p}"]`); img.scrollIntoView({block:'start'}); document.getElementById('vf-left').scrollTop+= (b.y*sc/img.naturalHeight)*img.clientHeight-40; };
+    box.innerHTML='<div class="text-muted text-sm" style="margin-bottom:4px">The check — read who it\'s made out to, then type the first letters below:</div>'; box.appendChild(c); };
+  if(img.complete&&img.naturalWidth) draw(); else img.addEventListener('load',draw,{once:true});
 }
 function vfNameTyped(v){ const sel=document.getElementById('vf-acct'); if(!sel||sel.value) return; const d=pending.find(x=>x.id===vf.list[vf.i]); const p=payeeInfo.get(String(v).trim().toLowerCase()); const a=p&&(d.out?p.outAcct:p.inAcct); if(a) sel.value=a; }
 async function vfSave(){
