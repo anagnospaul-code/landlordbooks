@@ -200,6 +200,7 @@
         <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Export / Accountant
       </div>
+      <div class="nav-tool" onclick="toggleCalc()" style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin:2px 8px;border-radius:8px;cursor:pointer;font-size:13.5px;color:var(--text2,#475569)" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">🧮 Calculator</div>
     </div>
   </nav>
 </nav>
@@ -581,6 +582,15 @@
 </div><!-- /main -->
 
 <!-- ADD TRANSACTION MODAL -->
+<div id="calc" style="display:none;position:fixed;right:18px;bottom:18px;width:300px;z-index:3000;background:var(--surface,#fff);border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:13px">
+  <div id="calc-head" style="display:flex;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border);cursor:move;user-select:none"><strong>🧮 Adding machine</strong><span style="margin-left:auto;cursor:pointer;font-size:18px" onclick="toggleCalc()">×</span></div>
+  <div id="calc-tape" style="height:220px;overflow:auto;padding:8px 12px;font-family:Consolas,monospace;font-size:13px;background:#fffef5"></div>
+  <div style="padding:8px 12px;border-top:1px dashed var(--border);display:flex;justify-content:space-between;align-items:baseline"><span class="text-muted">Total</span><strong id="calc-total" style="font-size:20px;font-family:Consolas,monospace">0.00</strong></div>
+  <div style="padding:0 12px 10px"><input id="calc-in" type="text" placeholder="Type an amount, Enter = add, - in front = take away" style="width:100%;font-family:Consolas,monospace" onkeydown="calcKey(event)">
+    <div style="display:flex;gap:6px;margin-top:6px"><button class="btn btn-secondary btn-sm" onclick="calcAdd(1)">+ Add</button><button class="btn btn-secondary btn-sm" onclick="calcAdd(-1)">− Take away</button><button class="btn btn-secondary btn-sm" onclick="calcUndo()">↶ Undo</button><button class="btn btn-secondary btn-sm" onclick="calcClear()">Clear</button></div>
+    <div id="calc-diff" style="margin-top:8px"></div>
+    <div class="text-muted" style="margin-top:6px;font-size:11.5px">Tip: type <strong>=113472.37</strong> to compare the total with a number (like the bank's). Click any amount in the side-by-side report to add it.</div></div>
+</div>
 <div class="modal-bg" id="recside-modal" style="display:none">
   <div class="modal" style="max-width:1600px;height:94vh;display:flex;flex-direction:column">
     <div class="modal-header" style="gap:12px;flex-wrap:wrap">
@@ -590,6 +600,7 @@
         <select id="rs-month" style="width:120px" onchange="renderRecSide()"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select>
         <input type="number" id="rs-year" style="width:80px" onchange="renderRecSide()">
         <button class="btn btn-secondary btn-sm" onclick="openRecReport(document.getElementById('rs-bank').value,monthEnd(document.getElementById('rs-year').value,document.getElementById('rs-month').value))">🖨 Print report</button>
+        <button class="btn btn-secondary btn-sm" onclick="toggleCalc()">🧮 Calculator</button>
         <button class="close-btn" onclick="document.getElementById('recside-modal').style.display='none'">×</button>
       </div>
     </div>
@@ -3607,6 +3618,61 @@ ${sect('Checks and Payments',r.chk(r.unc),false)}${sect('Deposits and Credits',r
   const win=window.open('','_blank'); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
   return r;
 }
+// ── Adding machine with a paper tape ──
+let calcTape=[], calcTarget=null;
+function toggleCalc(){ const c=document.getElementById('calc'); c.style.display=c.style.display==='none'?'block':'none'; if(c.style.display==='block'){ calcDraw(); setTimeout(()=>document.getElementById('calc-in').focus(),30); } }
+function calcNum(v){ v=String(v).replace(/[$,\s]/g,''); if(/^\(.*\)$/.test(v)) v='-'+v.slice(1,-1); const n=Number(v); return isFinite(n)?Math.round(n*100)/100:null; }
+function calcKey(e){ if(e.key==='Enter'){ e.preventDefault(); calcAdd(1); } }
+function calcAdd(sign, value, label){
+  const inp=document.getElementById('calc-in'); let raw=value!=null?String(value):inp.value.trim(); if(!raw) return;
+  if(value==null&&raw.startsWith('=')){ calcTarget=calcNum(raw.slice(1)); inp.value=''; calcDraw(); return; }
+  const n=calcNum(raw); if(n==null){ inp.style.borderColor='#c81e1e'; return; } inp.style.borderColor='';
+  calcTape.push({v:Math.round(n*sign*100)/100,label:label||''}); if(value==null) inp.value=''; calcDraw();
+  if(document.getElementById('calc').style.display==='none') toggleCalc();
+}
+function calcUndo(){ calcTape.pop(); calcDraw(); }
+function calcClear(){ calcTape=[]; calcTarget=null; calcDraw(); }
+function calcDraw(){
+  const tot=Math.round(calcTape.reduce((a,x)=>a+x.v,0)*100)/100; const m=v=>(v<0?'-':'')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  document.getElementById('calc-tape').innerHTML=calcTape.map(x=>`<div style="display:flex;justify-content:space-between;color:${x.v<0?'#c81e1e':'inherit'}"><span class="text-muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:150px">${String(x.label).replace(/</g,'&lt;')}</span><span>${x.v<0?'−':'+'} ${m(Math.abs(x.v))}</span></div>`).join('')||'<div class="text-muted">Nothing added yet</div>';
+  const t=document.getElementById('calc-tape'); t.scrollTop=t.scrollHeight;
+  document.getElementById('calc-total').textContent=m(tot);
+  const d=document.getElementById('calc-diff');
+  if(calcTarget==null){ d.innerHTML=''; return; }
+  const diff=Math.round((tot-calcTarget)*100)/100;
+  d.innerHTML=Math.abs(diff)<0.005?`<div style="color:#057a55;font-weight:600">✓ Matches ${m(calcTarget)}</div>`:`<div style="color:#c81e1e;font-weight:600">Off by ${m(Math.abs(diff))} (${diff>0?'over':'short'} vs ${m(calcTarget)})</div>`;
+}
+(function(){ let dx,dy,drag=false; document.addEventListener('mousedown',e=>{ const h=e.target.closest&&e.target.closest('#calc-head'); if(!h) return; const c=document.getElementById('calc'); const r=c.getBoundingClientRect(); drag=true; dx=e.clientX-r.left; dy=e.clientY-r.top; e.preventDefault(); });
+  document.addEventListener('mousemove',e=>{ if(!drag) return; const c=document.getElementById('calc'); c.style.left=(e.clientX-dx)+'px'; c.style.top=(e.clientY-dy)+'px'; c.style.right='auto'; c.style.bottom='auto'; });
+  document.addEventListener('mouseup',()=>drag=false); })();
+
+// ── Find the difference: when a reconciliation is off, what usually explains it ──
+function findDifference(r, target){
+  const diff=Math.round((r.cleared-target)*100)/100, ad=Math.abs(diff); if(ad<0.005) return [];
+  const c=v=>Math.round(Math.abs(v)*100); const D=c(diff); const out=[]; const m=v=>fmt(Math.abs(v));
+  const lbl=t=>`${isoToUS(t.date)} ${t.ref&&t.ref!=='CSV'?'#'+t.ref+' ':''}${(t.name||t.memo||t.qbType||'').toString().slice(0,40)} ${m(t.amount)}`;
+  const cl=r.clr, un=[...r.unc].sort((a,b)=>b.date.localeCompare(a.date));
+  // too much / too little in books: which side
+  if(diff>0){
+    cl.filter(t=>t.type==='debit'&&c(t.amount)===D).forEach(t=>out.push(`A deposit for exactly ${m(ad)} is marked cleared — is it really on the bank statement? ${lbl(t)}`));
+    un.filter(t=>t.type==='credit'&&c(t.amount)===D).forEach(t=>out.push(`A check/payment for exactly ${m(ad)} is NOT marked cleared — did it clear this month? ${lbl(t)}`));
+  } else {
+    cl.filter(t=>t.type==='credit'&&c(t.amount)===D).forEach(t=>out.push(`A check/payment for exactly ${m(ad)} is marked cleared — is it really on the bank statement? ${lbl(t)}`));
+    un.filter(t=>t.type==='debit'&&c(t.amount)===D).forEach(t=>out.push(`A deposit for exactly ${m(ad)} is NOT marked cleared — did it reach the bank this month? ${lbl(t)}`));
+  }
+  // entered the wrong way round (money in vs money out) shows as double the amount
+  if(D%2===0) cl.filter(t=>c(t.amount)===D/2).forEach(t=>out.push(`Half the difference is ${m(ad/2)} — this one may be entered as money ${t.type==='debit'?'in':'out'} when it was money ${t.type==='debit'?'out':'in'}: ${lbl(t)}`));
+  // swapped digits (e.g. 54.00 typed as 45.00): the difference divides by 9
+  if(D%9===0){ cl.forEach(t=>{ const s=String(c(t.amount)); for(let i=0;i<s.length-1;i++){ const sw=s.slice(0,i)+s[i+1]+s[i]+s.slice(i+2); if(sw!==s&&Math.abs(Number(sw)-Number(s))===D){ out.push(`Swapped digits? ${lbl(t)} — the bank may show ${m(Number(sw)/100)}`); break; } } });
+    if(!out.some(x=>x.startsWith('Swapped'))) out.push(`The difference ${m(ad)} divides evenly by 9 — that's the sign of two digits typed the wrong way round somewhere (like 54 for 45).`); }
+  // entered twice
+  const seen=new Map(); cl.forEach(t=>{ const k=c(t.amount)+'|'+t.type; seen.set(k,(seen.get(k)||[]).concat(t)); });
+  seen.forEach(l=>{ if(l.length>1&&c(l[0].amount)===D) out.push(`${m(ad)} is in the cleared list ${l.length} times — one may be a double entry: ${l.map(lbl).join(' / ')}`); });
+  // two items that add up to the difference
+  if(out.length<3){ const pool=[...cl,...un].filter(t=>c(t.amount)<D).slice(0,400); const by=new Map(); pool.forEach(t=>{ const k=c(t.amount); by.set(k,(by.get(k)||[]).concat(t)); });
+    let found=0; for(const t of pool){ const rest=D-c(t.amount); const o=(by.get(rest)||[]).find(x=>x!==t&&(x.id||'')>(t.id||'')); if(o){ out.push(`These two add up to exactly ${m(ad)}: ${lbl(t)} + ${lbl(o)}`); if(++found>=2) break; } } }
+  return [...new Set(out)];
+}
 // ── Report on the left, the bank statement on the right ──
 function openRecSide(bankId,end){
   const sel=document.getElementById('rs-bank');
@@ -3622,14 +3688,16 @@ async function renderRecSide(){
   const bankId=document.getElementById('rs-bank').value, y=document.getElementById('rs-year').value, m=document.getElementById('rs-month').value;
   if(!bankId||!y) return; const end=monthEnd(y,m);
   const out=openRecReport(bankId,end,true); if(!out) return; const {html,r}=out;
-  document.getElementById('rs-report').srcdoc=html.replace('</style>','body{padding:6px 14px}</style>');
+  const fr=document.getElementById('rs-report'); fr.srcdoc=html.replace('</style>','body{padding:6px 14px} td.r{cursor:pointer} td.r:hover{background:#fef3c7}</style>');
+  fr.onload=()=>{ try{ fr.contentDocument.addEventListener('click',e=>{ const td=e.target.closest&&e.target.closest('td.r'); if(!td) return; const tr=td.closest('tr'); const lab=tr?[...tr.children].filter(x=>!x.classList.contains('r')&&!x.classList.contains('c')).map(x=>x.textContent.trim()).filter(Boolean).join(' '):''; const v=calcNum(td.textContent); if(v!=null) calcAdd(1,v,lab); }); }catch(e){} };
   const stat=document.getElementById('rs-status'), right=document.getElementById('rs-statement'); const st=r.st;
   const usd=v=>fmt(Math.abs(v));
   if(!st){ stat.innerHTML=`<span style="color:#b45309">No bank statement was dropped in for ${statementLabel({end})} on ${r.a.name}. The report uses the cleared balance from your books.</span>`;
     right.innerHTML='<div style="background:#fff;border-radius:8px;padding:24px" class="text-muted">No statement for this month. Drop the bank statement PDF in on the Import page, and it will show here.</div>'; return; }
   const ok=Math.abs(r.cleared-st.endBal)<0.005;
   stat.innerHTML=ok?`<span style="color:#057a55;font-weight:600">✓ Ties out.</span> Cleared balance in your books <strong>${usd(r.cleared)}</strong> = bank's ending balance <strong>${usd(st.endBal)}</strong>. Beginning ${usd(r.begin)} · ${r.chk(r.clr).length} checks &amp; payments ${usd(r.sum(r.chk(r.clr)))} · ${r.dep(r.clr).length} deposits ${usd(r.sum(r.dep(r.clr)))}.`
-                   :`<span style="color:#c81e1e;font-weight:600">⚠ Off by ${usd(r.cleared-st.endBal)}.</span> Cleared balance in your books ${usd(r.cleared)} — bank says ${usd(st.endBal)}. Look for a number in the report without a green mark on the statement.`;
+                   :`<span style="color:#c81e1e;font-weight:600">⚠ Off by ${usd(r.cleared-st.endBal)}.</span> Cleared balance in your books ${usd(r.cleared)} — bank says ${usd(st.endBal)}. Look for a number in the report without a green mark on the statement.`+
+                    (()=>{ const f=findDifference(r,st.endBal); return `<div style="margin-top:6px;padding:8px 10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px"><strong>🔎 What might explain ${usd(r.cleared-st.endBal)}:</strong>`+(f.length?'<ul style="margin:4px 0 0 18px">'+f.slice(0,6).map(x=>`<li>${x.replace(/</g,'&lt;')}</li>`).join('')+'</ul>':' nothing obvious — no single item, double entry or swapped digits matches. Use the 🧮 Calculator to add up the bank\'s numbers by hand.')+`</div>`; })();
   if(!(st.att&&window.landlordAPI&&window.landlordAPI.pdfPages)){
     right.innerHTML=`<div style="background:#fff;border-radius:8px;padding:20px"><div style="font-weight:700;margin-bottom:8px">${st.bankName||''} statement — ${statementLabel(st)}</div>
       <div>Beginning balance <strong>${usd(st.begin)}</strong></div><div>Ending balance <strong>${usd(st.endBal)}</strong></div><div>${st.items} items, ${st.matched} matched</div>
