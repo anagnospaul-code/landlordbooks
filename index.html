@@ -467,6 +467,9 @@
     <div class="page" id="page-pl">
       <div class="export-row">
         <select id="pl-year" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"></select>
+        <span class="text-muted text-sm">from</span><select id="pl-from" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select>
+        <span class="text-muted text-sm">through</span><select id="pl-to" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12" selected>December</option></select>
+        <button class="btn btn-primary btn-sm" onclick="printReport('pl')">🖨 Print</button>
         <button class="btn btn-secondary btn-sm" onclick="exportReport('pl')">⬇ Export CSV</button>
       </div>
       <div class="card">
@@ -478,6 +481,9 @@
     <!-- BALANCE SHEET -->
     <div class="page" id="page-balance">
       <div class="export-row">
+        <span class="text-muted text-sm">as of the end of</span><select id="bs-month" onchange="renderBalance()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12" selected>December</option></select>
+        <input type="number" id="bs-year" onchange="renderBalance()" style="width:80px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px">
+        <button class="btn btn-primary btn-sm" onclick="printReport('balance')">🖨 Print</button>
         <button class="btn btn-secondary btn-sm" onclick="exportReport('balance')">⬇ Export CSV</button>
       </div>
       <div class="card">
@@ -1596,24 +1602,28 @@ function populatePLYears(){
 
 function renderPL(){
   const yr=document.getElementById('pl-year').value||latestYear();
-  const p=plData(yr);
-  document.getElementById('pl-body').innerHTML=`
+  const fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value;
+  const p=plData(yr,fm,tm);
+  document.getElementById('pl-body').innerHTML=`<div class="text-muted text-sm" style="margin-bottom:10px">${plPeriod(yr,fm,tm)}</div>`+`
     <div class="report-section"><h3>Income</h3>
       ${p.inc.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount credit">${sfmt(r.v)}</span></div>`).join('')}
       <div class="report-line subtotal"><span>Total Income</span><span class="amount credit">${sfmt(p.ti)}</span></div></div>
     <div class="report-section"><h3>Expenses</h3>
       ${p.exp.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount debit">${sfmt(r.v)}</span></div>`).join('')}
       <div class="report-line subtotal"><span>Total Expenses</span><span class="amount debit">${sfmt(p.te)}</span></div></div>
-    <div class="report-line total"><span>Net Operating Income (${yr})</span><span class="amount ${p.noi>=0?'credit':'debit'}">${sfmt(p.noi)}</span></div>`;
+    <div class="report-line total"><span>Net Operating Income</span><span class="amount ${p.noi>=0?'credit':'debit'}">${sfmt(p.noi)}</span></div>`;
 }
 
 // ═══════════════════════════════════════════════════
 //  BALANCE SHEET
 // ═══════════════════════════════════════════════════
+function bsAsOf(){ const y=document.getElementById('bs-year'); if(!y.value) y.value=latestYear(); return monthEnd(y.value,document.getElementById('bs-month').value); }
+function plPeriod(yr,fm,tm){ const M=['January','February','March','April','May','June','July','August','September','October','November','December']; return fm==='01'&&tm==='12'?`January through December ${yr}`:fm===tm?`${M[+fm-1]} ${yr}`:`${M[+fm-1]} through ${M[+tm-1]} ${yr}`; }
 function renderBalance(){
-  const b=bsData();
+  const b=bsData(bsAsOf());
   const lines=l=>l.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount">${sfmt(r.v)}</span></div>`).join('');
   document.getElementById('balance-body').innerHTML=`
+    <div class="text-muted text-sm" style="margin-bottom:10px">As of ${isoToUS(bsAsOf())}</div>
     <div class="report-section"><h3>Assets</h3>${lines(b.assets)}
       <div class="report-line subtotal"><span>Total Assets</span><span class="amount">${sfmt(b.ta)}</span></div></div>
     <div class="report-section"><h3>Liabilities</h3>${lines(b.liab)}
@@ -2300,19 +2310,48 @@ function showClearedResult(type, msg){
 // ═══════════════════════════════════════════════════
 //  EXPORT
 // ═══════════════════════════════════════════════════
+// Print the P&L or Balance Sheet in a plain QuickBooks-style page (choose "Save as PDF" in the print window to email it)
+function printReport(type){
+  const f=v=>(v<-0.004?'-':'')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const today=isoToUS(new Date().toISOString().slice(0,10));
+  let title='', sub='', body='';
+  const line=(n,v,cls)=>`<tr class="${cls||''}"><td>${e(n)}</td><td class=r>${f(v)}</td></tr>`;
+  if(type==='pl'){
+    const yr=document.getElementById('pl-year').value||latestYear(), fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value, p=plData(yr,fm,tm);
+    title='Profit &amp; Loss'; sub=plPeriod(yr,fm,tm);
+    body=`<tr class=h><td colspan=2>Income</td></tr>`+p.inc.map(r=>line(r.name,r.v,'i')).join('')+line('Total Income',p.ti,'t')+
+         `<tr class=h><td colspan=2>Expense</td></tr>`+p.exp.map(r=>line(r.name,r.v,'i')).join('')+line('Total Expense',p.te,'t')+line('Net Income',p.noi,'g');
+  } else {
+    const asOf=bsAsOf(), b=bsData(asOf);
+    title='Balance Sheet'; sub='As of '+isoToUS(asOf);
+    body=`<tr class=h><td colspan=2>ASSETS</td></tr>`+b.assets.map(r=>line(r.name,r.v,'i')).join('')+line('TOTAL ASSETS',b.ta,'g')+
+         `<tr class=h><td colspan=2>LIABILITIES &amp; EQUITY</td></tr><tr class=h2><td colspan=2>Liabilities</td></tr>`+b.liab.map(r=>line(r.name,r.v,'i')).join('')+line('Total Liabilities',b.tl,'t')+
+         `<tr class=h2><td colspan=2>Equity</td></tr>`+b.eq.map(r=>line(r.name,r.v,'i')).join('')+line('Total Equity',b.te,'t')+line('TOTAL LIABILITIES & EQUITY',b.tl+b.te,'g');
+  }
+  const html=`<html><head><title>${title} — ${e(coName())}</title><style>
+@page{size:letter;margin:.6in}body{font:10pt Arial,Helvetica,sans-serif;color:#000;margin:0}
+.hd{display:flex;justify-content:space-between;font-size:8.5pt}h1{text-align:center;font-size:13pt;margin:2px 0}h2{text-align:center;font-size:11pt;margin:0}h3{text-align:center;font-size:10pt;font-weight:normal;margin:2px 0 16px}
+table{width:80%;margin:0 auto;border-collapse:collapse}td{padding:2px 4px}td.r{text-align:right;width:140px}
+tr.h td{font-weight:bold;padding-top:10px}tr.h2 td{font-weight:bold;padding-left:14px}tr.i td:first-child{padding-left:28px}
+tr.t td{font-weight:bold;border-top:1px solid #000}tr.g td{font-weight:bold;border-top:1px solid #000;border-bottom:3px double #000;padding-top:4px}
+</style></head><body><div class=hd><span>LandlordBooks</span><span>${today}</span></div><h1>${e(coName())}</h1><h2>${title}</h2><h3>${sub}</h3><table>${body}</table></body></html>`;
+  const win=window.open('','_blank'); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
+  return html;
+}
 function exportReport(type){
   let csv='', filename='';
   if(type==='pl'){
-    const yr=document.getElementById('pl-year').value||latestYear(), p=plData(yr);
-    csv=coName()+'\nProfit & Loss '+yr+'\n\nAccount,Type,Amount\n';
+    const yr=document.getElementById('pl-year').value||latestYear(), fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value, p=plData(yr,fm,tm);
+    csv=coName()+'\nProfit & Loss '+plPeriod(yr,fm,tm)+'\n\nAccount,Type,Amount\n';
     p.inc.forEach(r=>csv+=[r.name,'income',r.v.toFixed(2)].map(csvq).join(',')+'\n');
     csv+=['Total Income','',p.ti.toFixed(2)].map(csvq).join(',')+'\n';
     p.exp.forEach(r=>csv+=[r.name,'expense',r.v.toFixed(2)].map(csvq).join(',')+'\n');
     csv+=['Total Expenses','',p.te.toFixed(2)].map(csvq).join(',')+'\n'+['Net Income','',p.noi.toFixed(2)].map(csvq).join(',')+'\n';
     filename=`PL_${coTag()}_${yr}.csv`;
   } else if(type==='balance'){
-    const b=bsData();
-    csv=coName()+'\nBalance Sheet\n\nAccount,Section,Balance\n';
+    const b=bsData(bsAsOf());
+    csv=coName()+'\nBalance Sheet as of '+isoToUS(bsAsOf())+'\n\nAccount,Section,Balance\n';
     [['Assets',b.assets],['Liabilities',b.liab],['Equity',b.eq]].forEach(([sec,l])=>l.forEach(r=>csv+=[r.name,sec,r.v.toFixed(2)].map(csvq).join(',')+'\n'));
     csv+=['Total Assets','',b.ta.toFixed(2)].map(csvq).join(',')+'\n'+['Total Liabilities + Equity','',(b.tl+b.te).toFixed(2)].map(csvq).join(',')+'\n';
     filename=`BalanceSheet_${coTag()}.csv`;
@@ -2682,19 +2721,20 @@ function isoToUS(d){ const [y,m,dd]=String(d).split('-'); return `${m}/${dd}/${y
 function prevMonthEnd(d){ const [y,m]=d.split('-').map(Number); const p=new Date(y,m-1,0); return `${p.getFullYear()}-${String(p.getMonth()+1).padStart(2,'0')}-${String(p.getDate()).padStart(2,'0')}`; }
 function monthEnd(y,m){ const p=new Date(+y,+m,0); return `${p.getFullYear()}-${String(p.getMonth()+1).padStart(2,'0')}-${String(p.getDate()).padStart(2,'0')}`; }
 function csvq(v){ return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'; }
-function plData(yr){
+function plData(yr,from,to){
   const inc=[],exp=[]; let ti=0,te=0;
+  const lo=yr?`${yr}-${from||'01'}-01`:'0000', hi=yr?`${yr}-${to||'12'}-31`:'9999';
   accounts.forEach(a=>{ if(a.type!=='income'&&a.type!=='expense') return;
-    const v=natBal(a,transactions.filter(t=>t.account===a.id&&t.date.startsWith(yr))); if(Math.abs(v)<0.005) return;
+    const v=natBal(a,transactions.filter(t=>t.account===a.id&&t.date>=lo&&t.date<=hi)); if(Math.abs(v)<0.005) return;
     (a.type==='income'?inc:exp).push({name:a.name,num:a.num,v}); if(a.type==='income') ti+=v; else te+=v; });
   const so=(x,y)=>String(x.num).localeCompare(String(y.num)); inc.sort(so); exp.sort(so);
   return {inc,exp,ti,te,noi:ti-te};
 }
-function bsData(){
-  const yr=latestYear(), ra=retainedAcct();
-  const sec=type=>accounts.filter(a=>a.type===type).map(a=>({name:a.name,num:a.num,id:a.id,v:natBal(a,transactions.filter(t=>t.account===a.id))}));
+function bsData(asOf){
+  const yr=asOf?asOf.slice(0,4):latestYear(), ra=retainedAcct(), hi=asOf||'9999';
+  const sec=type=>accounts.filter(a=>a.type===type).map(a=>({name:a.name,num:a.num,id:a.id,v:natBal(a,transactions.filter(t=>t.account===a.id&&t.date<=hi))}));
   const assets=sec('asset'), liab=sec('liability'), eq=sec('equity');
-  const prior=netIncome('0000',`${+yr-1}-12-31`), cur=netIncome(`${yr}-01-01`,'9999');
+  const prior=netIncome('0000',`${+yr-1}-12-31`), cur=netIncome(`${yr}-01-01`,hi);
   if(ra) eq.forEach(r=>{ if(r.id===ra.id) r.v+=prior; }); else eq.push({name:'Retained Earnings',v:prior});
   eq.push({name:`Net Income (${yr})`,v:cur});
   const nz=l=>l.filter(r=>Math.abs(r.v)>=0.005), sum=l=>l.reduce((s,r)=>s+r.v,0);
