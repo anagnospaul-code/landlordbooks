@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('landlordAPI', {
   attOpen:     (rel) => ipcRenderer.invoke('att-open', rel),
   pdfPages:    (rel, width) => ipcRenderer.invoke('pdf-pages', rel, width),
   libSrc:      (name) => ipcRenderer.invoke('lib-src', name),
+  printHtml:   (html) => ipcRenderer.invoke('print-html', html),
+  savePdf:     (html, name) => ipcRenderer.invoke('save-pdf', html, name),
   mailOpen:    () => ipcRenderer.invoke('mail-open'),
   onMailFile:  (cb) => ipcRenderer.on('mail-file', (e, item) => cb(item)),
   onMailDone:  (cb) => ipcRenderer.on('mail-done', (e, n) => cb(n)),

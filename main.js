@@ -216,6 +216,38 @@ ipcMain.handle('lib-src', async (event, name) => {
   try { return fs.readFileSync(path.join(__dirname, 'lib', name), 'utf8') } catch (e) { return '' }
 })
 
+// Printing and PDFs: the report is put in a hidden window and printed from there (no pop-up windows)
+async function reportWindow(html){
+  const tmp = path.join(os.tmpdir(), 'lb-report-' + Date.now() + '.html')
+  fs.writeFileSync(tmp, html, 'utf8')
+  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } })
+  await w.loadFile(tmp)
+  return { w, tmp }
+}
+ipcMain.handle('print-html', async (event, html) => {
+  let r
+  try {
+    r = await reportWindow(String(html || ''))
+    return await new Promise(resolve => r.w.webContents.print({ silent: false, printBackground: true }, (ok, why) => resolve({ ok, why: why || '' })))
+  } catch (e) { return { ok: false, why: e.message } }
+  finally { setTimeout(() => { try { r && r.w.close() } catch (e) {} try { r && fs.unlinkSync(r.tmp) } catch (e) {} }, 1500) }
+})
+ipcMain.handle('save-pdf', async (event, html, name) => {
+  let r
+  try {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const def = path.join(app.getPath('documents'), String(name || 'Report').replace(/[^\w .-]+/g, ' ').trim() + '.pdf')
+    const pick = await dialog.showSaveDialog(parent, { title: 'Save the report as a PDF', defaultPath: def, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+    if (pick.canceled || !pick.filePath) return { ok: false, canceled: true }
+    r = await reportWindow(String(html || ''))
+    const pdf = await r.w.webContents.printToPDF({ pageSize: 'Letter', printBackground: true, margins: { marginType: 'default' } })
+    fs.writeFileSync(pick.filePath, pdf)
+    shell.showItemInFolder(pick.filePath)
+    return { ok: true, file: pick.filePath }
+  } catch (e) { return { ok: false, why: e.message } }
+  finally { setTimeout(() => { try { r && r.w.close() } catch (e) {} try { r && fs.unlinkSync(r.tmp) } catch (e) {} }, 500) }
+})
+
 // ── Automatic backups: a copy of every company's books, kept in Backups\Auto (last 30),
 //    and also in a second folder Paul picks (Google Drive, a flash drive…) ──
 const SETTINGS = path.join(__dirname, 'lb-settings.json')

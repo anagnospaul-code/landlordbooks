@@ -597,6 +597,16 @@
     <div id="calc-diff" style="margin-top:8px"></div>
     <div class="text-muted" style="margin-top:6px;font-size:11.5px">Tip: type <strong>=113472.37</strong> to compare the total with a number (like the bank's). Click any amount in the side-by-side report to add it.</div></div>
 </div>
+<div class="modal-bg" id="print-modal" style="display:none;z-index:200">
+  <div class="modal" style="max-width:1000px;height:94vh;display:flex;flex-direction:column">
+    <div class="modal-header" style="gap:8px"><strong id="pm-title">Report</strong>
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="text-muted text-sm" id="pm-msg"></span>
+        <button class="btn btn-primary btn-sm" onclick="pmPrint()">🖨 Print</button>
+        <button class="btn btn-secondary btn-sm" onclick="pmPdf()">📄 Save as PDF</button>
+        <button class="close-btn" onclick="document.getElementById('print-modal').style.display='none'">×</button></div></div>
+    <iframe id="pm-frame" style="flex:1;border:0;width:100%;background:#fff"></iframe>
+  </div>
+</div>
 <div class="modal-bg" id="edit-modal" style="display:none">
   <div class="modal" style="max-width:640px">
     <div class="modal-header"><strong>Change this entry</strong><button class="close-btn" onclick="document.getElementById('edit-modal').style.display='none'">×</button></div>
@@ -1056,7 +1066,7 @@ function renderPage(p){
   if(p==='ledger') { populateLedgerFilters(); renderLedger(); }
   if(p==='accounts') renderAccounts();
   if(p==='reconcile'){ renderOldChecks('rec-oldchecks'); renderRecHistory(); try{ populateReconcileAccount(); }catch(e){}
-    const rb=document.getElementById('rr-bank'); if(rb){ const cur=rb.value; rb.innerHTML=accounts.filter(a=>isBankAcct(a)).map(a=>`<option value="${a.id}">${a.name}</option>`).join(''); if(cur) rb.value=cur; else { const al=accounts.find(a=>a.name==='ALMA BANK'); if(al) rb.value=al.id; } }
+    const rb=document.getElementById('rr-bank'); if(rb){ const cur=rb.value; rb.innerHTML=accounts.filter(a=>isBankAcct(a)).map(a=>`<option value="${a.id}">${a.name}</option>`).join(''); if(cur&&[...rb.options].some(o=>o.value===cur)) rb.value=cur; else { const last=[...statements].sort((a,b)=>b.end.localeCompare(a.end))[0]; const la=last&&accounts.find(a=>a.name===last.bank); const al=la||accounts.find(a=>a.name==='ALMA BANK'); if(al) rb.value=al.id; } }
     const ry=document.getElementById('rr-year'); if(ry&&!ry.value) ry.value=latestYear(); }
   if(p==='export'){ const ey=document.getElementById('exp-year'); if(ey){ const cur=ey.value; const ys=[...new Set(transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
     ey.innerHTML=ys.map(y=>`<option value="${y}">${y}</option>`).join('')+'<option value="all">All years</option>'; ey.value=cur&&(ys.includes(cur)||cur==='all')?cur:latestYear(); } }
@@ -1558,7 +1568,7 @@ function exportTrialBalance(mode){
   const {rows,totalDr,totalCr}=getTrialBalanceData();
 
   if(mode==='print'){
-    const win=window.open('','_blank');
+    const win=printWin();
     win.document.write(`<html><head><title>Trial Balance — ${coName()}</title>
     <style>body{font-family:Arial,sans-serif;font-size:12px;margin:20px}
     h2{font-size:16px;margin-bottom:4px}h3{font-size:13px;color:#666;margin-bottom:16px;font-weight:normal}
@@ -2359,8 +2369,30 @@ table{width:80%;margin:0 auto;border-collapse:collapse}td{padding:2px 4px}td.r{t
 tr.h td{font-weight:bold;padding-top:10px}tr.h2 td{font-weight:bold;padding-left:14px}tr.i td:first-child{padding-left:28px}
 tr.t td{font-weight:bold;border-top:1px solid #000}tr.g td{font-weight:bold;border-top:1px solid #000;border-bottom:3px double #000;padding-top:4px}
 </style></head><body><div class=hd><span>LandlordBooks</span><span>${today}</span></div><h1>${e(coName())}</h1><h2>${title}</h2><h3>${sub}</h3><table>${body}</table></body></html>`;
-  const win=window.open('','_blank'); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
+  const win=printWin(); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
   return html;
+}
+// Reports open inside LandlordBooks with Print and Save as PDF (pop-up print windows don't work everywhere)
+let pmHtml='';
+function printWin(){
+  if(Array.isArray(window.__html)) return window.open('','_blank'); // the test harness
+  let buf=''; return { document:{ write(h){ buf+=h; }, close(){} }, print(){ showPrint(buf); }, focus(){} };
+}
+function showPrint(html){
+  pmHtml=html; const t=(html.match(/<title>([\s\S]*?)<\/title>/i)||[])[1]||'Report';
+  document.getElementById('pm-title').textContent=t.replace(/&amp;/g,'&'); document.getElementById('pm-msg').textContent='';
+  document.getElementById('pm-frame').srcdoc=html; document.getElementById('print-modal').style.display='flex';
+}
+async function pmPrint(){
+  const m=document.getElementById('pm-msg'); m.textContent='Opening the print window…';
+  try{ if(window.landlordAPI&&window.landlordAPI.printHtml){ const r=await window.landlordAPI.printHtml(pmHtml); m.textContent=r&&r.ok?'Sent to the printer ✓':(r&&/cancel/i.test(r.why||'')?'':'Could not print: '+((r&&r.why)||'unknown')); return; }
+       document.getElementById('pm-frame').contentWindow.print(); m.textContent=''; }
+  catch(e){ m.textContent='Could not print: '+e.message; }
+}
+async function pmPdf(){
+  const m=document.getElementById('pm-msg'); const name=document.getElementById('pm-title').textContent.replace(/[—–]/g,'-').replace(/\//g,'-');
+  if(!(window.landlordAPI&&window.landlordAPI.savePdf)){ m.textContent='Use Print and choose "Microsoft Print to PDF".'; return; }
+  m.textContent='Saving…'; try{ const r=await window.landlordAPI.savePdf(pmHtml,name); m.textContent=r&&r.ok?'Saved ✓ '+r.file:(r&&r.canceled?'':'Could not save: '+((r&&r.why)||'')); }catch(e){ m.textContent='Could not save: '+e.message; }
 }
 function exportReport(type){
   let csv='', filename='';
@@ -2901,7 +2933,7 @@ th{text-align:left;border-bottom:1.5px solid #000;font-size:8.5pt;padding:2px 4p
       h+=`<tr class=tot><td colspan=8>Total ${e(x.a.name)}</td><td class=r>${f(x.dr)}</td><td class=r>${f(x.cr)}</td><td class=r>${f(x.end)}</td></tr>`; });
     const TD=g.reduce((s,x)=>s+x.dr,0), TC=g.reduce((s,x)=>s+x.cr,0);
     h+=`<tr class=tot><td colspan=8>TOTAL</td><td class=r>${f(TD)}</td><td class=r>${f(TC)}</td><td></td></tr></table></body></html>`;
-    const w=window.open('','_blank'); w.document.write(h); w.document.close(); setTimeout(()=>w.print(),300); return;
+    const w=printWin(); w.document.write(h); w.document.close(); setTimeout(()=>w.print(),300); return;
   }
   let csv=['','Type','Date','Num','Name','Memo','Clr','Split','Debit','Credit','Balance'].map(csvq).join(',')+'\n';
   g.forEach(x=>{
@@ -3613,7 +3645,7 @@ async function printScheduleE(coId,yr){
     <tr class="t"><td>21</td><td>Income or (loss) — line 3 minus line 20</td><td></td><td class="r">${f(lines.get(3).v-exp)}</td></tr></table>
     ${notRent.length?`<div class="note">Not rental income, left off line 3: ${e(notRent.join(' · '))}</div>`:''}
     <div class="note">This is a worksheet, not a filed form. Your accountant decides the final lines — for example what counts as a repair versus an improvement, and depreciation.</div></body></html>`;
-  const w=window.open('','_blank'); w.document.write(html); w.document.close(); setTimeout(()=>w.print(),300);
+  const w=printWin(); w.document.write(html); w.document.close(); setTimeout(()=>w.print(),300);
 }
 
 // ═══ Vendors & 1099s ═══
@@ -3766,7 +3798,7 @@ ${sect('Checks and Payments',r.chk(r.unc),false)}${sect('Deposits and Credits',r
 <div class=note>${r.st?'Bank figures from the '+r.a.name+' statement ending '+endUS+'.':'No bank statement saved for this month — beginning balance is the cleared balance from your books.'}</div>
 </body></html>`;
   if(noOpen) return {html,r};
-  const win=window.open('','_blank'); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
+  const win=printWin(); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300);
   return r;
 }
 // ── Adding machine with a paper tape ──
