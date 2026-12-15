@@ -591,6 +591,15 @@
     <div id="calc-diff" style="margin-top:8px"></div>
     <div class="text-muted" style="margin-top:6px;font-size:11.5px">Tip: type <strong>=113472.37</strong> to compare the total with a number (like the bank's). Click any amount in the side-by-side report to add it.</div></div>
 </div>
+<div class="modal-bg" id="edit-modal" style="display:none">
+  <div class="modal" style="max-width:640px">
+    <div class="modal-header"><strong>Change this entry</strong><button class="close-btn" onclick="document.getElementById('edit-modal').style.display='none'">×</button></div>
+    <div class="modal-body" id="edit-body" style="padding:18px 20px"></div>
+    <div class="modal-footer" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--border)">
+      <button class="btn btn-secondary" onclick="document.getElementById('edit-modal').style.display='none'">Cancel</button>
+      <button class="btn btn-primary" onclick="saveEditTxn()">Save changes</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="recside-modal" style="display:none">
   <div class="modal" style="max-width:1600px;height:94vh;display:flex;flex-direction:column">
     <div class="modal-header" style="gap:12px;flex-wrap:wrap">
@@ -1131,7 +1140,7 @@ function renderLedger(){
     x.shown.forEach(r=>{ h+=`<tr>
       <td style="white-space:nowrap">${isoToUS(r.date)}</td><td class="text-muted">${e(r.type)}</td><td class="text-muted">${e(r.num)}</td><td>${r.att?`<a href="#" title="See the bill" onclick="event.preventDefault();event.stopPropagation();openAtt('${e(r.att)}')">📎</a> `:''}${e(r.name)}${r.memo&&r.memo!==r.name?`<div class="text-muted" style="font-size:11.5px">${e(r.memo)}</div>`:''}</td><td class="text-muted">${e(r.split)}</td>
       <td class="amount debit">${r.dr?f(r.dr):''}</td><td class="amount credit">${r.cr?f(r.cr):''}</td><td class="amount">${f(r.bal)}</td>
-      <td><button class="btn btn-secondary btn-sm" style="padding:2px 7px" title="Delete this entry" onclick="event.stopPropagation();deleteTxn('${r.id}')">✕</button></td></tr>`; });
+      <td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" style="padding:2px 7px" title="Change this entry (category, name, date…)" onclick="event.stopPropagation();editTxn('${r.id}')">✎</button> <button class="btn btn-secondary btn-sm" style="padding:2px 7px" title="Delete this entry" onclick="event.stopPropagation();deleteTxn('${r.id}')">✕</button></td></tr>`; });
     h+=`<tr style="font-weight:600"><td colspan="5">Total ${e(x.a.name)}</td><td class="amount">${f(x.dr)}</td><td class="amount">${f(x.cr)}</td><td class="amount">${f(x.end)}</td><td></td></tr>`;
   });
   document.querySelector('#ledger-table tbody').innerHTML=h||'<tr><td colspan="9" class="text-muted" style="text-align:center;padding:24px">Nothing found.</td></tr>';
@@ -1186,6 +1195,62 @@ function renderLedgerPage(){
 
 function renderAll(){ renderDashboard(); }
 
+// ── Change an entry that's already in the books: the category (account), name, memo, date, check # ──
+let editGrp=null;
+function editTxn(id){
+  const t=transactions.find(x=>x.id===id); if(!t) return;
+  const grp=t.txn?transactions.filter(x=>x.txn===t.txn):[t]; editGrp=grp.map(x=>x.id);
+  const locked=grp.some(x=>x.reconciled&&isBankAcct(x.account));
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const byType={}; accounts.forEach(a=>{ (byType[a.type]=byType[a.type]||[]).push(a); });
+  const names={asset:'Bank & other assets',liability:'Liabilities',equity:'Equity',income:'Income',expense:'Expenses'};
+  const opts=sel=>['expense','income','asset','liability','equity'].filter(k=>byType[k]).map(k=>`<optgroup label="${names[k]}">`+byType[k].slice().sort((a,b)=>a.name.localeCompare(b.name)).map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${e(a.name)}</option>`).join('')+'</optgroup>').join('');
+  document.getElementById('edit-body').innerHTML=`
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 14px">
+      <div class="form-group" style="margin:0"><label>Date</label><input type="date" id="ed-date" value="${t.date}" ${locked?'disabled title="Reconciled with the bank — the date stays as the bank shows it"':''}></div>
+      <div class="form-group" style="margin:0"><label>Check #</label><input type="text" id="ed-ref" value="${e(t.ref&&t.ref!=='CSV'?t.ref:'')}"></div>
+      <div class="form-group" style="margin:0;grid-column:1/3"><label>Paid to / received from</label><input type="text" id="ed-name" value="${e(t.name)}" list="dl-approve-payees"></div>
+      <div class="form-group" style="margin:0;grid-column:1/3"><label>Memo</label><input type="text" id="ed-memo" value="${e(t.memo&&t.memo!==t.name?t.memo:'')}"></div>
+    </div>
+    <div style="margin-top:14px;font-weight:600">What it was for — each side of the entry</div>
+    <table style="width:100%;margin-top:6px;font-size:13px"><tbody>${grp.map(x=>`<tr><td style="padding:4px 8px 4px 0;width:100%"><select data-ed="${x.id}" style="width:100%" ${x.reconciled&&isBankAcct(x.account)?'disabled title="This is the bank side and it is reconciled"':''}>${opts(x.account)}</select></td>
+      <td style="white-space:nowrap;text-align:right;color:${x.type==='debit'?'#c81e1e':'#057a55'}">${x.type==='debit'?'Debit':'Credit'} ${fmt(x.amount)}</td></tr>`).join('')}</tbody></table>
+    <div style="margin-top:8px"><a href="#" onclick="event.preventDefault();document.getElementById('ed-new').style.display='flex'">+ Make a new account</a> <span class="text-muted text-sm">(for example "Loan to employee")</span></div>
+    <div id="ed-new" style="display:none;gap:6px;margin-top:6px;align-items:center"><input type="text" id="ed-new-name" placeholder="New account name" style="flex:1">
+      <select id="ed-new-type" style="width:200px"><option value="asset">Asset — money owed to you</option><option value="expense">Expense</option><option value="income">Income</option><option value="liability">Liability — money you owe</option><option value="equity">Equity</option></select>
+      <button class="btn btn-secondary btn-sm" onclick="editNewAcct()">Add</button></div>
+    <div class="text-muted text-sm" style="margin-top:8px">${locked?'🔒 This entry is reconciled with the bank, so the amount, date and bank account stay as they are. You can change the category, name and memo. ':'Amounts can\'t be changed here — delete the entry and enter it again if the amount is wrong. '}Next time, LandlordBooks suggests the category you pick here.</div>`;
+  buildPayees(); document.getElementById('dl-approve-payees').innerHTML=[...payeeInfo.values()].sort((a,b)=>b.n-a.n).slice(0,500).map(p=>`<option value="${e(p.name)}">`).join('');
+  document.getElementById('edit-modal').style.display='flex';
+}
+function editNewAcct(){
+  const name=document.getElementById('ed-new-name').value.trim(); if(!name){ document.getElementById('ed-new-name').focus(); return; }
+  let a=accounts.find(x=>x.name.toLowerCase()===name.toLowerCase());
+  if(!a){ a={id:'a'+Date.now(),num:'—',name,type:document.getElementById('ed-new-type').value,desc:'Made while changing an entry'}; accounts.push(a); }
+  // put it in every list and pick it on the side that isn't the bank
+  document.querySelectorAll('[data-ed]').forEach(sel=>{ if(![...sel.options].some(o=>o.value===a.id)){ const o=document.createElement('option'); o.value=a.id; o.textContent=a.name; sel.insertBefore(o,sel.firstChild); } });
+  const target=[...document.querySelectorAll('[data-ed]')].find(sel=>!sel.disabled&&!isBankAcct(sel.value))||[...document.querySelectorAll('[data-ed]')].find(sel=>!sel.disabled);
+  if(target) target.value=a.id; document.getElementById('ed-new').style.display='none';
+  toast(`Account "${a.name}" ready — press Save changes`);
+}
+async function saveEditTxn(){
+  if(!editGrp) return; const grp=transactions.filter(x=>editGrp.includes(x.id)); if(!grp.length) return;
+  const date=document.getElementById('ed-date').value, ref=document.getElementById('ed-ref').value.trim(), name=document.getElementById('ed-name').value.trim(), memo=document.getElementById('ed-memo').value.trim();
+  const changes=[]; const before=grp.map(x=>acctName(x.account));
+  grp.forEach(x=>{ const sel=document.querySelector(`[data-ed="${x.id}"]`); if(sel&&!sel.disabled&&sel.value&&sel.value!==x.account){ changes.push(`${acctName(x.account)} → ${acctName(sel.value)}`); } });
+  const t0=grp[0];
+  if(!document.getElementById('ed-date').disabled&&date&&date!==t0.date) changes.push(`date ${isoToUS(t0.date)} → ${isoToUS(date)}`);
+  if(name!==(t0.name||'')) changes.push(`name "${t0.name||''}" → "${name}"`);
+  if(ref!==(t0.ref&&t0.ref!=='CSV'?t0.ref:'')) changes.push(`check # → ${ref||'(none)'}`);
+  if(memo!==(t0.memo&&t0.memo!==t0.name?t0.memo:'')) changes.push('memo');
+  if(!changes.length){ document.getElementById('edit-modal').style.display='none'; return; }
+  if(!confirm('Save these changes?\n\n• '+changes.join('\n• '))) return;
+  grp.forEach(x=>{ const sel=document.querySelector(`[data-ed="${x.id}"]`); if(sel&&!sel.disabled&&sel.value) x.account=sel.value;
+    if(!document.getElementById('ed-date').disabled&&date) x.date=date;
+    x.name=name; x.ref=ref; x.memo=memo||name; x.desc=[name,memo].filter(Boolean).join(' — ')||x.desc; x.edited=new Date().toISOString().slice(0,10); });
+  await persist(); document.getElementById('edit-modal').style.display='none'; renderLedger(); try{ renderDashboard(); }catch(e){}
+  toast('Saved ✓ '+changes[0]);
+}
 function deleteTxn(id){
   const t=transactions.find(x=>x.id===id); if(!t) return;
   const grp=t.txn?transactions.filter(x=>x.txn===t.txn):[t];
