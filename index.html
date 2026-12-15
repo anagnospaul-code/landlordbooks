@@ -874,7 +874,7 @@ async function loadFromFile(){
     }catch(e){}
   }
   setCoLabels(); bldCache=null;
-  try{ const cur=new Date().toISOString().slice(0,7); if(transactions.some(t=>dayDiff(new Date().toISOString().slice(0,10),t.date)<=45)) await writeRepeatingBills(cur,false); }catch(e){}
+  // (repeating bills are written up only when you press "Write them up" — not by themselves on start)
   updateApproveCount();
   renderDashboard();
   if(transactions.length) toast(`${coName()}: ${transactions.length.toLocaleString()} lines loaded ✓`);
@@ -2598,6 +2598,12 @@ function stmtProblem(st, txns){
   if(st.begin!=null&&prev.endBal!=null&&Math.abs(st.begin-prev.endBal)>0.005) return `This statement starts at <strong>${fmt(st.begin)}</strong>, but your last <strong>${sb.name}</strong> statement (${statementLabel(prev)}) ended at <strong>${fmt(prev.endBal)}</strong>. It doesn't follow on, so it's probably for a different bank account or company — nothing was used.`;
   return '';
 }
+// Clear waiting guesses (nothing in the books changes — these were never approved)
+async function clearDrafts(kind){
+  const list=pending.filter(d=>d.kind===kind); if(!list.length) return;
+  if(!confirm(`Remove ${list.length} waiting ${kind==='repeat'?'repeating-bill guesses':'bill'+(list.length>1?'s':'')}?\n\n`+list.slice(0,12).map(d=>`${isoToUS(d.date)}  ${d.name||d.bankDesc||''}  ${fmt(d.amount)}`).join('\n')+(list.length>12?`\n…and ${list.length-12} more`:'')+`\n\nThey were never in your books, so nothing in your books changes.`)) return;
+  pending=pending.filter(d=>!list.includes(d)); await persist(); renderApprove(); updateApproveCount(); toast(`Removed ${list.length} ✓`);
+}
 // Take a statement back out: its waiting lines go, and lines it ticked off are un-ticked
 async function removeStatement(end, bank){
   const st=statements.find(x=>x.end===end&&x.bank===bank); const b=accounts.find(a=>a.name===bank);
@@ -3219,7 +3225,12 @@ function renderApprove(){
     <td style="white-space:nowrap"><button class="btn btn-primary btn-sm" onclick="approveDraft('${d.id}')">Approve</button> <button class="btn btn-secondary btn-sm" onclick="skipDraft('${d.id}')">Skip</button></td>
   </tr>`).join('')||'<tr><td colspan="7" class="text-muted" style="text-align:center;padding:28px">Nothing waiting. When you drop in a bank statement, anything on it that isn\'t in your books shows up here.</td></tr>';
   const grpS={}; pending.filter(d=>d.stmt&&!d.kind).forEach(d=>{ const k=d.stmt+'|'+acctName(d.bank); grpS[k]=(grpS[k]||0)+1; });
-  const as=document.getElementById('approve-stmts'); if(as) as.innerHTML=Object.entries(grpS).map(([k,n])=>{ const [end,bank]=k.split('|'); const st=statements.find(x=>x.end===end&&x.bank===bank);
+  const reps=pending.filter(d=>d.kind==='repeat'), bills=pending.filter(d=>d.kind==='bill');
+  const extra=(reps.length?`<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:13px">🔁 <strong>${reps.length}</strong> guesses for repeating bills (written ahead from last month). If the month will come in from the bank statement, you don't need these.
+      <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="clearDrafts('repeat')">✕ Remove these guesses</button></div>`:'')+
+    (bills.length?`<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:13px">🧾 <strong>${bills.length}</strong> bill${bills.length>1?'s':''} from photos/PDFs waiting.
+      <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="clearDrafts('bill')">✕ Remove ${bills.length>1?'them':'it'}</button></div>`:'');
+  const as=document.getElementById('approve-stmts'); if(as) as.innerHTML=extra+Object.entries(grpS).map(([k,n])=>{ const [end,bank]=k.split('|'); const st=statements.find(x=>x.end===end&&x.bank===bank);
     return `<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);font-size:13px">📄 <strong>${st&&st.bankName?st.bankName+' ':''}statement ${statementLabel({end})}</strong> · ${bank}${st&&st.account?' ····'+st.account:''} · ${st?'starts '+fmt(st.begin)+', ends '+fmt(st.endBal):''} · <strong>${n}</strong> waiting
       <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="removeStatement('${end}','${bank.replace(/'/g,"\'")}')">✕ Wrong statement — remove it</button></div>`; }).join('');
   const ready=pending.filter(d=>d.account).length, btn=document.getElementById('approve-all-btn');
