@@ -1600,11 +1600,34 @@ function populatePLYears(){
   sel.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join('');
 }
 
+// Bounced (NSF) checks get their own line on the P&L, under Income, as a minus
+function nsfAcct(create){
+  let a=accounts.find(x=>x.type==='income'&&/returned check|\bnsf\b|bounced/i.test(x.name));
+  if(!a&&create){ a={id:'a'+Date.now()+'n',num:'4950',name:'Returned Checks (NSF)',type:'income',desc:'Tenant checks that bounced — taken back off rent'}; accounts.push(a); }
+  return a;
+}
+function nsfInRental(){
+  const na=nsfAcct(false); const out=[];
+  const byTxn=new Map(); transactions.forEach(t=>{ if(t.txn){ if(!byTxn.has(t.txn)) byTxn.set(t.txn,[]); byTxn.get(t.txn).push(t); } });
+  byTxn.forEach(g=>{ const bank=g.find(x=>isBankAcct(x.account)); if(!bank||bank.type!=='credit') return;
+    const txt=[bank.bankDesc,bank.name,bank.memo].join(' ');
+    if(!/returned (check|item)|\bnsf\b|not sufficient funds/i.test(txt)) return;
+    g.forEach(x=>{ if(x!==bank&&x.type==='debit'&&(acctById(x.account)||{}).type==='income'&&(!na||x.account!==na.id)) out.push(x); }); });
+  return out;
+}
+async function moveNsf(){
+  const list=nsfInRental(); if(!list.length) return;
+  const tot=list.reduce((a,x)=>a+x.amount,0);
+  if(!confirm(`Move ${list.length} bounced checks (${fmt(tot)}) out of ${[...new Set(list.map(x=>acctName(x.account)))].join(', ')} to their own line, "Returned Checks (NSF)"?\n\n`+list.slice(0,15).map(x=>`${isoToUS(x.date)}  ${fmt(x.amount)}`).join('\n')+(list.length>15?`\n…and ${list.length-15} more`:'')+`\n\nYour bank balances, reconciliations and net income stay exactly the same — only where they show on the P&L changes.`)) return;
+  const a=nsfAcct(true); list.forEach(x=>{ x.account=a.id; x.edited=new Date().toISOString().slice(0,10); });
+  await persist(); renderPL(); toast(`Moved ${list.length} bounced checks ✓`);
+}
 function renderPL(){
   const yr=document.getElementById('pl-year').value||latestYear();
   const fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value;
   const p=plData(yr,fm,tm);
-  document.getElementById('pl-body').innerHTML=`<div class="text-muted text-sm" style="margin-bottom:10px">${plPeriod(yr,fm,tm)}</div>`+`
+  const nl=nsfInRental();
+  document.getElementById('pl-body').innerHTML=(nl.length?`<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:12px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;font-size:13px">↩ ${nl.length} bounced checks (${fmt(nl.reduce((a,x)=>a+x.amount,0))}) are taken off inside Rental, so they don't show on their own. <button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="moveNsf()">Show them on their own line</button></div>`:'')+`<div class="text-muted text-sm" style="margin-bottom:10px">${plPeriod(yr,fm,tm)}</div>`+`
     <div class="report-section"><h3>Income</h3>
       ${p.inc.map(r=>`<div class="report-line indent"><span>${r.name}</span><span class="amount credit">${sfmt(r.v)}</span></div>`).join('')}
       <div class="report-line subtotal"><span>Total Income</span><span class="amount credit">${sfmt(p.ti)}</span></div></div>
@@ -3099,7 +3122,7 @@ function guessFromBank(desc,out,amount){
   // plain deposits: the account most deposits went to (usually Rental)
   if(!out&&/^\W*deposit\W*$/.test(d)) return {name:'',account:mostUsed(t=>t.type==='debit'&&/deposit/i.test(t.qbType||''))};
   // a tenant's check that bounced takes the rent back out
-  if(out&&/returned (check|item)|\bnsf\b/.test(d)){ const inc=mostUsed(t=>t.type==='debit'&&/deposit/i.test(t.qbType||'')); return {name:'Returned check (NSF)',account:inc}; }
+  if(out&&/returned (check|item)|\bnsf\b/.test(d)){ const a=nsfAcct(true); return {name:'Returned check (NSF)',account:a?a.id:mostUsed(t=>t.type==='debit'&&/deposit/i.test(t.qbType||''))}; }
   // bank shorthand → the name used in the books
   d=d.replace(/\bngrid\d*\b/g,'national grid').replace(/\bcon ed\b|\bcecony\b/g,'con edison').replace(/usataxpymt|\birs\b/g,'irs');
   // same amount paid to the same payee recently (loan payments, rent, payroll)
