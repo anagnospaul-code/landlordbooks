@@ -469,6 +469,7 @@
         <select id="pl-year" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"></select>
         <span class="text-muted text-sm">from</span><select id="pl-from" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select>
         <span class="text-muted text-sm">through</span><select id="pl-to" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="01">January</option><option value="02">February</option><option value="03">March</option><option value="04">April</option><option value="05">May</option><option value="06">June</option><option value="07">July</option><option value="08">August</option><option value="09">September</option><option value="10">October</option><option value="11">November</option><option value="12" selected>December</option></select>
+        <select id="pl-view" onchange="renderPL()" style="padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;background:var(--surface);color:var(--text);outline:none"><option value="total">Totals</option><option value="month">By month</option></select>
         <button class="btn btn-primary btn-sm" onclick="printReport('pl')">🖨 Print</button>
         <button class="btn btn-secondary btn-sm" onclick="exportReport('pl')">⬇ Export CSV</button>
       </div>
@@ -1632,8 +1633,42 @@ async function moveNsf(){
   const a=nsfAcct(true); list.forEach(x=>{ x.account=a.id; x.edited=new Date().toISOString().slice(0,10); });
   await persist(); renderPL(); toast(`Moved ${list.length} bounced checks ✓`);
 }
+// P&L with one column per month
+function plMonthly(yr,fm,tm){
+  const months=[]; for(let m=+fm;m<=+tm;m++) months.push(String(m).padStart(2,'0'));
+  const rows=t=>accounts.filter(a=>a.type===t).map(a=>{ const L=transactions.filter(x=>x.account===a.id&&x.date.startsWith(yr+'-'));
+      const vals=months.map(m=>natBal(a,L.filter(x=>x.date.slice(5,7)===m))); const tot=vals.reduce((p,v)=>p+v,0);
+      return {name:a.name,num:a.num,vals,tot}; }).filter(r=>r.vals.some(v=>Math.abs(v)>0.004)).sort((a,b)=>String(a.num).localeCompare(String(b.num))||a.name.localeCompare(b.name));
+  const inc=rows('income'), exp=rows('expense');
+  const sum=(list,i)=>list.reduce((p,r)=>p+(i==null?r.tot:r.vals[i]),0);
+  const ti=months.map((_,i)=>sum(inc,i)), te=months.map((_,i)=>sum(exp,i));
+  return {months,inc,exp,ti,te,noi:months.map((_,i)=>ti[i]-te[i]),tti:sum(inc),tte:sum(exp)};
+}
+const MON3=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function plMonthlyHtml(q,print){
+  const f=v=>Math.abs(v)<0.005?'':(v<0?'-':'')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const e=v=>String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const th=`<tr><th style="text-align:left">Account</th>${q.months.map(m=>`<th>${MON3[+m-1]}</th>`).join('')}<th>Total</th></tr>`;
+  const row=(n,vals,tot,cls)=>`<tr class="${cls||''}"><td>${e(n)}</td>${vals.map(v=>`<td class=r>${f(v)}</td>`).join('')}<td class="r tt">${f(tot)}</td></tr>`;
+  const colspan=q.months.length+2;
+  return `<table class="${print?'':'mtab'}">${th}
+    <tr class=h><td colspan=${colspan}>Income</td></tr>${q.inc.map(r=>row(r.name,r.vals,r.tot,'i')).join('')}${row('Total Income',q.ti,q.tti,'t')}
+    <tr class=h><td colspan=${colspan}>Expense</td></tr>${q.exp.map(r=>row(r.name,r.vals,r.tot,'i')).join('')}${row('Total Expense',q.te,q.tte,'t')}
+    ${row('Net Income',q.noi,q.tti-q.tte,'g')}</table>`;
+}
 function renderPL(){
   const yr=document.getElementById('pl-year').value||latestYear();
+  if((document.getElementById('pl-view')||{}).value==='month'){
+    const fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value;
+    const q=plMonthly(yr,fm,tm);
+    document.getElementById('pl-body').innerHTML=`<div class="text-muted text-sm" style="margin-bottom:10px">${plPeriod(yr,fm,tm)} — by month</div>
+      <style>.mtab{border-collapse:collapse;width:100%;font-size:12.5px}.mtab th{position:sticky;top:0;background:var(--surface2);padding:6px 8px;text-align:right;white-space:nowrap}
+      .mtab td{padding:4px 8px;border-bottom:1px solid var(--border);white-space:nowrap}.mtab td.r{text-align:right;font-variant-numeric:tabular-nums}.mtab td.tt{font-weight:600;background:var(--surface2)}
+      .mtab tr.h td{font-weight:700;padding-top:12px;border-bottom:none}.mtab tr.i td:first-child{padding-left:20px}.mtab tr.t td{font-weight:700;border-top:1px solid var(--text)}
+      .mtab tr.g td{font-weight:700;border-top:2px solid var(--text);border-bottom:3px double var(--text)}</style>
+      <div style="overflow-x:auto">${plMonthlyHtml(q,false)}</div>`;
+    return;
+  }
   const fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value;
   const p=plData(yr,fm,tm);
   const nl=nsfInRental();
@@ -2350,6 +2385,17 @@ function printReport(type){
   const today=isoToUS(new Date().toISOString().slice(0,10));
   let title='', sub='', body='';
   const line=(n,v,cls)=>`<tr class="${cls||''}"><td>${e(n)}</td><td class=r>${f(v)}</td></tr>`;
+  if(type==='pl'&&(document.getElementById('pl-view')||{}).value==='month'){
+    const yr=document.getElementById('pl-year').value||latestYear(), fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value;
+    const q=plMonthly(yr,fm,tm);
+    const html=`<html><head><title>Profit &amp; Loss by Month — ${e(coName())}</title><style>
+@page{size:letter landscape;margin:.4in}body{font:8.5pt Arial,Helvetica,sans-serif;color:#000;margin:0}
+.hd{display:flex;justify-content:space-between;font-size:8pt}h1{text-align:center;font-size:12pt;margin:2px 0}h2{text-align:center;font-size:10.5pt;margin:0}h3{text-align:center;font-size:9pt;font-weight:normal;margin:2px 0 10px}
+table{width:100%;border-collapse:collapse}th{text-align:right;border-bottom:1px solid #000;padding:2px 3px}th:first-child{text-align:left}td{padding:1.5px 3px;white-space:nowrap}td.r{text-align:right}td.tt{font-weight:bold}
+tr.h td{font-weight:bold;padding-top:7px}tr.i td:first-child{padding-left:14px}tr.t td{font-weight:bold;border-top:1px solid #000}tr.g td{font-weight:bold;border-top:1px solid #000;border-bottom:3px double #000}
+</style></head><body><div class=hd><span>LandlordBooks</span><span>${today}</span></div><h1>${e(coName())}</h1><h2>Profit &amp; Loss by Month</h2><h3>${plPeriod(yr,fm,tm)}</h3>${plMonthlyHtml(q,true)}</body></html>`;
+    const win=printWin(); win.document.write(html); win.document.close(); setTimeout(()=>win.print(),300); return html;
+  }
   if(type==='pl'){
     const yr=document.getElementById('pl-year').value||latestYear(), fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value, p=plData(yr,fm,tm);
     title='Profit &amp; Loss'; sub=plPeriod(yr,fm,tm);
@@ -2396,7 +2442,16 @@ async function pmPdf(){
 }
 function exportReport(type){
   let csv='', filename='';
-  if(type==='pl'){
+  if(type==='pl'&&(document.getElementById('pl-view')||{}).value==='month'){
+    const yr=document.getElementById('pl-year').value||latestYear(), fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value, q=plMonthly(yr,fm,tm);
+    const r2=v=>v.toFixed(2);
+    csv=coName()+'\nProfit & Loss by Month '+plPeriod(yr,fm,tm)+'\n\n'+['Account',...q.months.map(m=>MON3[+m-1]),'Total'].map(csvq).join(',')+'\nIncome\n';
+    q.inc.forEach(r=>csv+=[r.name,...r.vals.map(r2),r2(r.tot)].map(csvq).join(',')+'\n');
+    csv+=['Total Income',...q.ti.map(r2),r2(q.tti)].map(csvq).join(',')+'\nExpense\n';
+    q.exp.forEach(r=>csv+=[r.name,...r.vals.map(r2),r2(r.tot)].map(csvq).join(',')+'\n');
+    csv+=['Total Expense',...q.te.map(r2),r2(q.tte)].map(csvq).join(',')+'\n'+['Net Income',...q.noi.map(r2),r2(q.tti-q.tte)].map(csvq).join(',')+'\n';
+    filename=`PL_by_month_${yr}.csv`;
+  } else if(type==='pl'){
     const yr=document.getElementById('pl-year').value||latestYear(), fm=document.getElementById('pl-from').value, tm=document.getElementById('pl-to').value, p=plData(yr,fm,tm);
     csv=coName()+'\nProfit & Loss '+plPeriod(yr,fm,tm)+'\n\nAccount,Type,Amount\n';
     p.inc.forEach(r=>csv+=[r.name,'income',r.v.toFixed(2)].map(csvq).join(',')+'\n');
